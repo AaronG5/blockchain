@@ -40,4 +40,30 @@ contract Casino {
 
    mapping(uint256 => Bet) private bets;
    mapping(address => uint256) public balances;
+
+   event BankrollFunded(uint256 amount, uint256 freeBankroll);
+   event BankrollWithdrawn(uint256 amount, uint256 freeBankroll);
+   event BetPlaced(
+      uint256 indexed betId,
+      address indexed player,
+      uint8 guess,
+      uint256 stake
+   );
+   event BetCancelled(uint256 indexed betId, address indexed player);
+   event BetRejected(uint256 indexed betId, address indexed player);
+   event BetAccepted(
+      uint256 indexed betId,
+      address indexed player,
+      bytes32 houseSeed,
+      uint256 revealDeadline
+   );
+   event BetSettled(
+      uint256 indexed betId,
+      address indexed player,
+      uint8 roll,
+      bool won,
+      uint256 payout
+   );
+   event BetForfeited(uint256 indexed betId, address indexed player);
+   event Withdrawal(address indexed account, uint256 amount);
 }
