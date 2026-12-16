@@ -75,6 +75,7 @@ contract Casino {
    error InvalidGuess();
    error StakeOutOfRange();
    error EmptyValue();
+   error InvalidState(BetState current);
 
    constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
       if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
@@ -83,5 +84,18 @@ contract Casino {
       minBet = _minBet;
       maxBet = _maxBet;
       revealTimeout = _revealTimeout;
+   }
+
+   // Is the user the owner of the casino?
+   modifier onlyOwner() {
+      if (msg.sender != owner) revert NotOwner();
+      _;
+   }
+
+   // Is the bet currently in it's expected state?
+   modifier inState(uint256 betId, BetState expected) {
+      BetState current = bets[betId].state;
+      if (current != expected) revert InvalidState(current);
+      _;
    }
 }
