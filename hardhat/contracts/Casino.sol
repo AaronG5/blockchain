@@ -79,6 +79,9 @@ contract Casino {
    error InvalidAmount();
    error TransferFailed();
    error InsufficientBankroll(uint256 required, uint256 available);
+   error RevealDeadlinePassed();
+   error RevealDeadlineNotReached();
+   error WrongSecret();
 
    constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
       if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
@@ -176,6 +179,64 @@ contract Casino {
       bet.revealDeadline = block.timestamp + revealTimeout;
       bet.state = BetState.Accepted;
       emit BetAccepted(betId, bet.player, houseSeed, bet.revealDeadline);
+   }
+
+   // <>=== Settlement ===<>
+
+   function revealBet(
+      uint256 betId,
+      bytes32 secret
+   ) external inState(betId, BetState.Accepted) {
+      Bet storage bet = bets[betId];
+      if (msg.sender != bet.player) revert NotBetPlayer();
+      if (block.timestamp > bet.revealDeadline) revert RevealDeadlinePassed();
+      if (keccak256(abi.encodePacked(secret, msg.sender)) != bet.commitment)
+         revert WrongSecret();
+
+      uint8 roll = rollDice(secret, bet.houseSeed, betId);
+      bet.roll = roll;
+      uint256 houseShare = _houseShareOfPayout(bet.stake);
+      lockedBankroll -= houseShare;
+
+      uint256 payout = 0;
+      if (roll == bet.guess) {
+         bet.state = BetState.Won;
+         payout = bet.stake + houseShare;
+         balances[bet.player] += payout;
+      } else {
+         bet.state = BetState.Lost;
+         freeBankroll += houseShare + bet.stake;
+      }
+      emit BetSettled(betId, bet.player, roll, payout > 0, payout);
+   }
+
+   function claimTimeout(
+      uint256 betId
+   ) external onlyOwner inState(betId, BetState.Accepted) {
+      Bet storage bet = bets[betId];
+      if (block.timestamp <= bet.revealDeadline)
+         revert RevealDeadlineNotReached();
+
+      bet.state = BetState.Forfeited;
+      uint256 houseShare = _houseShareOfPayout(bet.stake);
+      lockedBankroll -= houseShare;
+      freeBankroll += houseShare + bet.stake;
+      emit BetForfeited(betId, bet.player);
+   }
+
+   // <>=== Views ===<>
+
+   // The dice roll for the given inputs, 1-6. Public so anyone can verify a settled bet.
+   function rollDice(
+      bytes32 secret,
+      bytes32 houseSeed,
+      uint256 betId
+   ) public pure returns (uint8) {
+      return
+         uint8(
+            uint256(keccak256(abi.encodePacked(secret, houseSeed, betId))) %
+               DICE_SIDES
+         ) + 1;
    }
 
    // <>=== Internal ===<>
