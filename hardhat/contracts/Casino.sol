@@ -76,6 +76,8 @@ contract Casino {
    error StakeOutOfRange();
    error EmptyValue();
    error InvalidState(BetState current);
+   error InvalidAmount();
+   error TransferFailed();
 
    constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
       if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
@@ -97,5 +99,27 @@ contract Casino {
       BetState current = bets[betId].state;
       if (current != expected) revert InvalidState(current);
       _;
+   }
+
+   // <>=== Owner: bankroll ===<>
+
+   function fundBankroll() external payable onlyOwner {
+      if (msg.value == 0) revert InvalidAmount();
+      freeBankroll += msg.value;
+      emit BankrollFunded(msg.value, freeBankroll);
+   }
+
+   function withdrawBankroll(uint256 amount) external onlyOwner {
+      if (amount == 0 || amount > freeBankroll) revert InvalidAmount();
+      freeBankroll -= amount;
+      emit BankrollWithdrawn(amount, freeBankroll);
+      _send(owner, amount);
+   }
+
+   // <>=== internal ===<>
+
+   function _send(address to, uint256 amount) private {
+      (bool ok, ) = to.call{value: amount}("");
+      if (!ok) revert TransferFailed();
    }
 }
