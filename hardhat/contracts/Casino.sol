@@ -82,6 +82,7 @@ contract Casino {
    error RevealDeadlinePassed();
    error RevealDeadlineNotReached();
    error WrongSecret();
+   error NothingToWithdraw();
 
    constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
       if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
@@ -222,6 +223,16 @@ contract Casino {
       lockedBankroll -= houseShare;
       freeBankroll += houseShare + bet.stake;
       emit BetForfeited(betId, bet.player);
+   }
+
+   // <>=== Withdrawals ===<>
+
+   function withdraw() external {
+      uint256 amount = balances[msg.sender];
+      if (amount == 0) revert NothingToWithdraw();
+      balances[msg.sender] = 0; // cleared before sending, so it cannot be withdrawn twice
+      emit Withdrawal(msg.sender, amount);
+      _send(msg.sender, amount);
    }
 
    // <>=== Views ===<>
