@@ -116,7 +116,38 @@ contract Casino {
       _send(owner, amount);
    }
 
-   // <>=== internal ===<>
+   // <>=== Player: betting ===<>
+
+   function placeBet(
+      uint8 guess,
+      bytes32 commitment // keccak256(abi.encodePacked(secret, playerAddress)), computed off-chain.
+   ) external payable returns (uint256 betId) {
+      if (msg.sender == owner) revert OwnerCannotBet();
+      if (guess == 0 || guess > DICE_SIDES) revert InvalidGuess();
+      if (msg.value < minBet || msg.value > maxBet) revert StakeOutOfRange();
+      if (commitment == bytes32(0)) revert EmptyValue();
+
+      betId = betCount++;
+      Bet storage bet = bets[betId];
+      bet.player = msg.sender;
+      bet.guess = guess;
+      bet.stake = msg.value;
+      bet.commitment = commitment;
+      bet.state = BetState.Pending;
+
+      emit BetPlaced(betId, msg.sender, guess, msg.value);
+   }
+
+   function cancelBet(uint256 betId) external inState(betId, BetState.Pending) {
+      Bet storage bet = bets[betId];
+      if (msg.sender != bet.player) revert NotBetPlayer();
+
+      bet.state = BetState.Cancelled;
+      balances[bet.player] += bet.stake;
+      emit BetCancelled(betId, bet.player);
+   }
+
+   // <>=== Internal ===<>
 
    function _send(address to, uint256 amount) private {
       (bool ok, ) = to.call{value: amount}("");
