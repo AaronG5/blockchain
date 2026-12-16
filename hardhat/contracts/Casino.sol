@@ -39,6 +39,7 @@ contract Casino {
    uint256 public betCount;
 
    mapping(uint256 => Bet) private bets;
+   /// Winnings and refunds credited to an address, taken out with withdraw().
    mapping(address => uint256) public balances;
 
    event BankrollFunded(uint256 amount, uint256 freeBankroll);
@@ -66,4 +67,21 @@ contract Casino {
    );
    event BetForfeited(uint256 indexed betId, address indexed player);
    event Withdrawal(address indexed account, uint256 amount);
+
+   error InvalidConfig();
+   error NotOwner();
+   error NotBetPlayer();
+   error OwnerCannotBet();
+   error InvalidGuess();
+   error StakeOutOfRange();
+   error EmptyValue();
+
+   constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
+      if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
+         revert InvalidConfig();
+      owner = msg.sender;
+      minBet = _minBet;
+      maxBet = _maxBet;
+      revealTimeout = _revealTimeout;
+   }
 }
