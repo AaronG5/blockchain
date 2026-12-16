@@ -78,6 +78,7 @@ contract Casino {
    error InvalidState(BetState current);
    error InvalidAmount();
    error TransferFailed();
+   error InsufficientBankroll(uint256 required, uint256 available);
 
    constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
       if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
@@ -147,7 +148,41 @@ contract Casino {
       emit BetCancelled(betId, bet.player);
    }
 
+   // <>=== Owner: reacting to bets ===<>
+
+   function rejectBet(
+      uint256 betId
+   ) external onlyOwner inState(betId, BetState.Pending) {
+      Bet storage bet = bets[betId];
+      bet.state = BetState.Rejected;
+      balances[bet.player] += bet.stake;
+      emit BetRejected(betId, bet.player);
+   }
+
+   function acceptBet(
+      uint256 betId,
+      bytes32 houseSeed
+   ) external onlyOwner inState(betId, BetState.Pending) {
+      if (houseSeed == bytes32(0)) revert EmptyValue();
+      Bet storage bet = bets[betId];
+
+      uint256 toLock = _houseShareOfPayout(bet.stake);
+      if (toLock > freeBankroll)
+         revert InsufficientBankroll(toLock, freeBankroll);
+      freeBankroll -= toLock;
+      lockedBankroll += toLock;
+
+      bet.houseSeed = houseSeed;
+      bet.revealDeadline = block.timestamp + revealTimeout;
+      bet.state = BetState.Accepted;
+      emit BetAccepted(betId, bet.player, houseSeed, bet.revealDeadline);
+   }
+
    // <>=== Internal ===<>
+
+   function _houseShareOfPayout(uint256 stake) private pure returns (uint256) {
+      return stake * (PAYOUT_MULTIPLIER - 1);
+   }
 
    function _send(address to, uint256 amount) private {
       (bool ok, ) = to.call{value: amount}("");
