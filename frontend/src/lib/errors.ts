@@ -18,6 +18,7 @@ const CONTRACT_ERRORS: Record<string, (args: readonly unknown[]) => string> = {
    InvalidGuess: () => "Pick a number from 1 to 6.",
    StakeOutOfRange: () => "The stake is outside the casino's bet limits.",
    EmptyValue: () => "A required random value was empty. Please try again.",
+   CommitmentUsed: () => "This secret was already used for another bet. Please place the bet again.",
    InvalidState: ([state]) => {
       const name = BET_STATES[Number(state)] ?? "None";
       return name === "None"

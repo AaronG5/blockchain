@@ -165,6 +165,27 @@ describe("Casino", function () {
          await expect(casino.placeBet(1, commitmentOf(SECRET, owner.address), { value: STAKE })).to.be.revertedWithCustomError(casino, "OwnerCannotBet");
       });
 
+      it("rejects a commitment that was already used", async function () {
+         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+         await casino.connect(player).revealBet(0n, SECRET); // the secret is now public on the chain
+         await expect(casino.connect(player).placeBet(WINNING_GUESS, commitmentOf(SECRET, player.address), { value: STAKE }))
+            .to.be.revertedWithCustomError(casino, "CommitmentUsed");
+         expect(await casino.betCount()).to.equal(1n);
+      });
+
+      it("a reused secret would let the owner pick a losing house seed", async function () {
+         const { casino } = await networkHelpers.loadFixture(deployCasino);
+         // Knowing SECRET, the owner tries seeds until bet 1 does not roll the player's guess
+         let tries = 0;
+         let seed = "";
+         do {
+            tries++;
+            seed = id(`seed ${tries}`);
+         } while (rollOf(SECRET, seed, 1n) === WINNING_GUESS);
+         expect(tries).to.be.lessThan(10);
+         expect(await casino.rollDice(SECRET, seed, 1n)).to.not.equal(WINNING_GUESS);
+      });
+
       it("a rejected bet leaves no trace", async function () {
          const { casino, player } = await networkHelpers.loadFixture(deployCasino);
          await expect(casino.connect(player).placeBet(9, commitmentOf(SECRET, player.address), { value: STAKE })).to.revert(ethers);

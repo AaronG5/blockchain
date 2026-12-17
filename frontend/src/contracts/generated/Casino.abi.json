@@ -22,6 +22,11 @@
    },
    {
       "inputs": [],
+      "name": "CommitmentUsed",
+      "type": "error"
+   },
+   {
+      "inputs": [],
       "name": "EmptyValue",
       "type": "error"
    },
@@ -655,6 +660,25 @@
          }
       ],
       "stateMutability": "pure",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+         }
+      ],
+      "name": "usedCommitments",
+      "outputs": [
+         {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+         }
+      ],
+      "stateMutability": "view",
       "type": "function"
    },
    {

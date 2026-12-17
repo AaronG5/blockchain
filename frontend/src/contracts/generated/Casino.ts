@@ -13,7 +13,7 @@ export declare namespace Casino {
     }
 
   export interface CasinoInterface extends Interface {
-    getFunction(nameOrSignature: "DICE_SIDES" | "PAYOUT_MULTIPLIER" | "acceptBet" | "balances" | "betCount" | "cancelBet" | "claimTimeout" | "freeBankroll" | "fundBankroll" | "getBet" | "lockedBankroll" | "maxBet" | "minBet" | "owner" | "placeBet" | "rejectBet" | "revealBet" | "revealTimeout" | "rollDice" | "withdraw" | "withdrawBankroll"): FunctionFragment;
+    getFunction(nameOrSignature: "DICE_SIDES" | "PAYOUT_MULTIPLIER" | "acceptBet" | "balances" | "betCount" | "cancelBet" | "claimTimeout" | "freeBankroll" | "fundBankroll" | "getBet" | "lockedBankroll" | "maxBet" | "minBet" | "owner" | "placeBet" | "rejectBet" | "revealBet" | "revealTimeout" | "rollDice" | "usedCommitments" | "withdraw" | "withdrawBankroll"): FunctionFragment;
 
     getEvent(nameOrSignatureOrTopic: "BankrollFunded" | "BankrollWithdrawn" | "BetAccepted" | "BetCancelled" | "BetForfeited" | "BetPlaced" | "BetRejected" | "BetSettled" | "Withdrawal"): EventFragment;
 
@@ -36,6 +36,7 @@ encodeFunctionData(functionFragment: 'rejectBet', values: [BigNumberish]): strin
 encodeFunctionData(functionFragment: 'revealBet', values: [BigNumberish, BytesLike]): string;
 encodeFunctionData(functionFragment: 'revealTimeout', values?: undefined): string;
 encodeFunctionData(functionFragment: 'rollDice', values: [BytesLike, BytesLike, BigNumberish]): string;
+encodeFunctionData(functionFragment: 'usedCommitments', values: [BytesLike]): string;
 encodeFunctionData(functionFragment: 'withdraw', values?: undefined): string;
 encodeFunctionData(functionFragment: 'withdrawBankroll', values: [BigNumberish]): string;
 
@@ -58,6 +59,7 @@ decodeFunctionResult(functionFragment: 'rejectBet', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'revealBet', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'revealTimeout', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'rollDice', data: BytesLike): Result;
+decodeFunctionResult(functionFragment: 'usedCommitments', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'withdraw', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'withdrawBankroll', data: BytesLike): Result;
   }
@@ -357,6 +359,14 @@ decodeFunctionResult(functionFragment: 'withdrawBankroll', data: BytesLike): Res
     
 
     
+    usedCommitments: TypedContractMethod<
+      [arg0: BytesLike, ],
+      [boolean],
+      'view'
+    >
+    
+
+    
     withdraw: TypedContractMethod<
       [],
       [void],
@@ -468,6 +478,11 @@ getFunction(nameOrSignature: 'revealTimeout'): TypedContractMethod<
 getFunction(nameOrSignature: 'rollDice'): TypedContractMethod<
       [secret: BytesLike, houseSeed: BytesLike, betId: BigNumberish, ],
       [bigint],
+      'view'
+    >;
+getFunction(nameOrSignature: 'usedCommitments'): TypedContractMethod<
+      [arg0: BytesLike, ],
+      [boolean],
       'view'
     >;
 getFunction(nameOrSignature: 'withdraw'): TypedContractMethod<

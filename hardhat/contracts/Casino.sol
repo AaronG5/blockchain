@@ -41,6 +41,9 @@ contract Casino {
    mapping(uint256 => Bet) private bets;
    /// Winnings and refunds credited to an address, taken out with withdraw().
    mapping(address => uint256) public balances;
+   /// Commitments that were already used. A revealed secret is public, so a reused
+   /// commitment would let the owner pick a house seed that makes the player lose.
+   mapping(bytes32 => bool) public usedCommitments;
 
    event BankrollFunded(uint256 amount, uint256 freeBankroll);
    event BankrollWithdrawn(uint256 amount, uint256 freeBankroll);
@@ -75,6 +78,7 @@ contract Casino {
    error InvalidGuess();
    error StakeOutOfRange();
    error EmptyValue();
+   error CommitmentUsed();
    error InvalidState(BetState current);
    error InvalidAmount();
    error TransferFailed();
@@ -131,6 +135,8 @@ contract Casino {
       if (guess == 0 || guess > DICE_SIDES) revert InvalidGuess();
       if (msg.value < minBet || msg.value > maxBet) revert StakeOutOfRange();
       if (commitment == bytes32(0)) revert EmptyValue();
+      if (usedCommitments[commitment]) revert CommitmentUsed();
+      usedCommitments[commitment] = true;
 
       betId = betCount++;
       Bet storage bet = bets[betId];
