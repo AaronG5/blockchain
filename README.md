@@ -8,15 +8,7 @@ The smart contracts are written in Solidity using Hardhat, and the frontend is b
 
 ## Business model
 
-A dice guessing game. The player guesses a number from 1 to 6 and stakes ETH. If the roll matches the guess, the player receives **5 x stake** (the stake included). The house keeps the stake otherwise. A fair payout would be 6 x stake, so the house edge is 1/6 (about 16.7 %).
-
-Neither side can be trusted to produce the roll alone, so the roll is computed by the contract from two random values using a **commit-reveal** scheme:
-
-- the player commits to a secret by sending only its hash when placing the bet;
-- the house adds its own random seed when accepting the bet, already knowing the player is bound to the hash;
-- the player reveals the secret, and the contract computes `roll = keccak256(secret, houseSeed, betId) mod 6 + 1`.
-
-The house cannot pick a losing seed because it does not know the player's secret. The player cannot change the secret after seeing the house seed because it must match the committed hash. The only option left to a losing player is not to reveal, which forfeits the bet after a deadline.
+Dice guessing game: the player guesses 1-6 and stakes ETH. A correct guess pays **5 x stake**, otherwise the house keeps the stake. The roll is fair through **commit-reveal**: the player commits `hash(secret)`, the house adds a random seed, then the player reveals the secret and the contract computes `keccak256(secret, houseSeed, betId) mod 6 + 1`.
 
 ### Participants and rights
 
@@ -45,19 +37,34 @@ A bet can have one of 7 states:
 
 ### Step explanation
 
-1. **Setup.** The owner deploys the contract and sends ETH to the bankroll with `fundBankroll`. Bets can only be accepted while the free bankroll can cover their payout.
-2. **Placing a bet.** The player's DApp generates a random 32 byte secret and stores it in the browser. The player calls `placeBet` with the guess, the hash of the secret together with the player's address, and the stake as the transaction value. The contract checks the stake is within the limits and the guess is 1-6, stores the bet as `Pending` and emits `BetPlaced`.
-3. **Before the house reacts** the bet can end in two ways, both refunding the stake in full:
-   - the player calls `cancelBet` (for example because the house is not responding), the state becomes `Cancelled`;
-   - the owner calls `rejectBet` (for example because the bankroll is too small), the state becomes `Rejected`.
-4. **Accepting.** The owner calls `acceptBet` with a random house seed. The contract checks the free bankroll covers the winning payout, moves that amount from free to locked, sets the reveal deadline (now + reveal timeout) and marks the bet `Accepted`. From here on the bet can no longer be cancelled.
-5. **Revealing.** The player calls `revealBet` with the secret. The contract checks the caller is the bettor, the deadline has not passed and the secret matches the commitment. It computes the roll and settles the bet:
-   - roll equals guess: `Won`, 5 x stake is credited to the player;
-   - roll differs: `Lost`, the stake is added to the bankroll.
+1. **Setup** - the owner deploys the contract and funds the bankroll (`fundBankroll`).
+2. **Bet** - the player calls `placeBet(guess, commitment)` with the stake. The bet is `Pending`.
+3. **Cancel / reject** - while `Pending`, the player (`cancelBet`) or the owner (`rejectBet`) can end the bet. The stake is refunded.
+4. **Accept** - the owner calls `acceptBet(betId, houseSeed)`. The payout is locked from the bankroll and the reveal deadline starts.
+5. **Reveal** - the player calls `revealBet(betId, secret)` before the deadline. `Won` credits 5 x stake, `Lost` adds the stake to the bankroll.
+6. **Timeout** - no reveal in time: the owner calls `claimTimeout` and the bet is `Forfeited`.
+7. **Withdraw** - players take credited funds with `withdraw`. The owner takes profit with `withdrawBankroll`, limited to the free bankroll.
 
-   In both cases the lock is released and `BetSettled` is emitted.
-6. **Timeout.** If the player does not reveal before the deadline (for example after seeing the roll would lose, or after losing the secret), the owner calls `claimTimeout`. The bet becomes `Forfeited` and the stake joins the bankroll.
-7. **Withdrawals.** Winnings and refunds are not sent automatically; they are credited to the player's balance inside the contract, and the player takes them out with `withdraw`. The balance is set to 0 before the transfer, so the same funds cannot be withdrawn twice. The owner withdraws profit with `withdrawBankroll`, limited to the free bankroll, so the ETH backing accepted bets and the players' credited balances can never be taken.
+## Smart contract
+
+[`Casino.sol`](hardhat/contracts/Casino.sol) implements the steps above. Each function checks the caller, the bet state and the input, emits an event on success and reverts with a named error otherwise.
+
+- **Guarantees:** a bet pays out only once, an accepted bet's payout is locked, and the owner can only withdraw the free bankroll.
+- **Limitations:** the owner must accept bets manually (the player can cancel otherwise), a lost secret forfeits the bet, and all bet data is public.
+
+## Running locally
+
+Node.js 26.12, Hardhat 3.25, Solidity 0.8.39, ethers 6.17.
+
+```bash
+cd hardhat
+npm install
+npx hardhat test    # 32 tests, all passing
+npx hardhat node    # terminal 1: RPC http://127.0.0.1:8545, chain ID 31337
+npx hardhat ignition deploy ignition/modules/Casino.ts --network localhost --reset   # terminal 2
+```
+
+Initial data: owner is account #0, players are #1 and #2, bets 0.01-1 ETH, 600 s reveal timeout, 20 ETH bankroll.
 
 ## Sources
 
