@@ -6,9 +6,9 @@ import type { TypedContractEvent, TypedDeferredTopicFilter, TypedEventLog, Typed
   
 export declare namespace Casino {
       
-    export type BetStruct = {player: AddressLike, guess: BigNumberish, roll: BigNumberish, state: BigNumberish, stake: BigNumberish, commitment: BytesLike, houseSeed: BytesLike, revealDeadline: BigNumberish}
+    export type BetStruct = {player: AddressLike, guess: BigNumberish, roll: BigNumberish, state: BigNumberish, revealDeadline: BigNumberish, stake: BigNumberish, commitment: BytesLike, houseSeed: BytesLike}
 
-    export type BetStructOutput = [player: string, guess: bigint, roll: bigint, state: bigint, stake: bigint, commitment: string, houseSeed: string, revealDeadline: bigint] & {player: string, guess: bigint, roll: bigint, state: bigint, stake: bigint, commitment: string, houseSeed: string, revealDeadline: bigint }
+    export type BetStructOutput = [player: string, guess: bigint, roll: bigint, state: bigint, revealDeadline: bigint, stake: bigint, commitment: string, houseSeed: string] & {player: string, guess: bigint, roll: bigint, state: bigint, revealDeadline: bigint, stake: bigint, commitment: string, houseSeed: string }
   
     }
 

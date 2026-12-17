@@ -13,15 +13,17 @@ contract Casino {
       Forfeited
    }
 
+   // The first five fields share one storage slot (20 + 1 + 1 + 1 + 8 = 31 bytes),
+   // so acceptBet sets the deadline in the slot it already writes for the state.
    struct Bet {
       address player;
       uint8 guess;
       uint8 roll;
       BetState state;
+      uint64 revealDeadline;
       uint256 stake;
       bytes32 commitment;
       bytes32 houseSeed;
-      uint256 revealDeadline;
    }
 
    uint256 public constant PAYOUT_MULTIPLIER = 5;
@@ -89,8 +91,13 @@ contract Casino {
    error NothingToWithdraw();
 
    constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
-      if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
-         revert InvalidConfig();
+      // The timeout limit keeps block.timestamp + revealTimeout far inside uint64
+      if (
+         _minBet == 0 ||
+         _minBet > _maxBet ||
+         _revealTimeout == 0 ||
+         _revealTimeout > type(uint32).max
+      ) revert InvalidConfig();
       owner = msg.sender;
       minBet = _minBet;
       maxBet = _maxBet;
@@ -183,7 +190,7 @@ contract Casino {
       lockedBankroll += toLock;
 
       bet.houseSeed = houseSeed;
-      bet.revealDeadline = block.timestamp + revealTimeout;
+      bet.revealDeadline = uint64(block.timestamp + revealTimeout);
       bet.state = BetState.Accepted;
       emit BetAccepted(betId, bet.player, houseSeed, bet.revealDeadline);
    }

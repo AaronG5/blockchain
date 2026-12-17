@@ -84,6 +84,7 @@ describe("Casino", function () {
          await expect(factory.deploy(0n, MAX_BET, REVEAL_TIMEOUT)).to.be.revertedWithCustomError(factory, "InvalidConfig");
          await expect(factory.deploy(MAX_BET, MIN_BET, REVEAL_TIMEOUT)).to.be.revertedWithCustomError(factory, "InvalidConfig");
          await expect(factory.deploy(MIN_BET, MAX_BET, 0n)).to.be.revertedWithCustomError(factory, "InvalidConfig");
+         await expect(factory.deploy(MIN_BET, MAX_BET, 2n ** 32n)).to.be.revertedWithCustomError(factory, "InvalidConfig");
       });
 
       it("only lets the owner fund the bankroll", async function () {
@@ -103,7 +104,9 @@ describe("Casino", function () {
          expect((await casino.getBet(0n)).state).to.equal(State.Pending);
 
          await expect(casino.acceptBet(0n, HOUSE_SEED)).to.emit(casino, "BetAccepted");
-         expect((await casino.getBet(0n)).state).to.equal(State.Accepted);
+         const accepted = await casino.getBet(0n);
+         expect(accepted.state).to.equal(State.Accepted);
+         expect(accepted.revealDeadline).to.equal(BigInt(await networkHelpers.time.latest()) + REVEAL_TIMEOUT);
          expect(await casino.lockedBankroll()).to.equal(HOUSE_SHARE);
          expect(await casino.freeBankroll()).to.equal(BANKROLL - HOUSE_SHARE);
 

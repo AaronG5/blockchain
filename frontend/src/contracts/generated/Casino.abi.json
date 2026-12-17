@@ -485,6 +485,11 @@
                   "type": "uint8"
                },
                {
+                  "internalType": "uint64",
+                  "name": "revealDeadline",
+                  "type": "uint64"
+               },
+               {
                   "internalType": "uint256",
                   "name": "stake",
                   "type": "uint256"
@@ -498,11 +503,6 @@
                   "internalType": "bytes32",
                   "name": "houseSeed",
                   "type": "bytes32"
-               },
-               {
-                  "internalType": "uint256",
-                  "name": "revealDeadline",
-                  "type": "uint256"
                }
             ],
             "internalType": "struct Casino.Bet",
