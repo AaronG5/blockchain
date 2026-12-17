@@ -127,6 +127,31 @@ npx hardhat ignition deploy ignition/modules/Casino.ts --network sepolia --param
 
 The *Logs* tab of each transaction shows the event the contract emitted (`BetSettled`, `BetRejected`, `BetForfeited`, ...). A won bet credits 5 x stake to the player's balance, a lost or forfeited stake goes to the free bankroll and a rejected bet refunds the stake.
 
+## Gas analysis
+
+Sepolia, contract from commit `a3e716a` (v0.3), the DApp transactions of the scenario above. `gasUsed` is taken from the receipts. Only transactions sent straight to the casino are listed: MetaMask sent some through its smart account contract (`0xdb9B...7dB3`), which adds its own gas.
+
+| Action / function | Data it changes | gasUsed |
+| --- | --- | --- |
+| Fund the bankroll / `fundBankroll` | `freeBankroll` (new slot) | [132,922](https://sepolia.etherscan.io/tx/0xe655ad509ee4962205e7830f5b684390ea65a2244b9c4bd34b204f69af9768c9) |
+| First bet / `placeBet` | new bet (3 slots), `usedCommitments`, `betCount` (new slot) | [575,472](https://sepolia.etherscan.io/tx/0xc14ec19fe2166312bf428dbab51a07fb19e7d790736c3f6931fcf206a2b48583) |
+| Later bets / `placeBet` | new bet (3 slots), `usedCommitments`, `betCount` | [477,552](https://sepolia.etherscan.io/tx/0xfa82bc9e1fdfe8d918c7780184b418d38ac1962307cdd41536bc667071d0e12d) |
+| Accept / `acceptBet` | `houseSeed` (new slot), state and deadline, both bankrolls | [168,020](https://sepolia.etherscan.io/tx/0x776b1727832413d7cd7e5789ddc53fe343ab42118640cda5ba2ffe6041eb2274) |
+| Reveal, lost / `revealBet` | roll and state, both bankrolls | [63,768](https://sepolia.etherscan.io/tx/0x97ab69d7fbc28a6276e0e419849f81a6924e0c2357202b6647403ec45303ad01) |
+
+- The cost depends mostly on how many new storage slots a call creates. The first `placeBet` costs 97,920 more than later ones only because `betCount` goes from 0 to 1. `revealBet` creates no new slot and is the cheapest.
+- Sepolia already runs the Amsterdam upgrade, which charges much more for creating state ([EIP-8037](https://eips.ethereum.org/EIPS/eip-8037)). The local node (Osaka rules) gives 45,214 for `fundBankroll` and 136,890 for the first `placeBet`; with `hardfork: "amsterdam"` it gives 133,234 and 576,790, close to Sepolia.
+
+**Fee of one transaction** ([bet #10](https://sepolia.etherscan.io/tx/0xfa82bc9e1fdfe8d918c7780184b418d38ac1962307cdd41536bc667071d0e12d)): `gasUsed` 477,552 x `effectiveGasPrice` 2,000,000,029 wei (29 wei base fee + 2 gwei priority fee set by MetaMask) = **0.000955104 ETH**, paid to the network. The stake, `value` = 0.0005 ETH, is a separate amount that goes to the contract. The gas limit (482,509) is not what is paid.
+
+**Reading with `eth_call`:** the DApp loads all bets with `getBets(0, 100)`:
+
+```bash
+curl -s -X POST https://ethereum-sepolia-rpc.publicnode.com -H 'content-type: application/json' --data '{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x4AfE95884d1577b2Cd6Ab046BF4f6E9c65C28315","data":"0xe128752000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000064"},"latest"]}'
+```
+
+It returns all 12 bets. `eth_estimateGas` for the same call reports 137,710 gas, so the node does run the code, but the call is not signed, not sent to other nodes and not put in a block: nothing changes and nobody pays. A `placeBet` is signed, executed by every node, stored in a block, changes the contract's storage and costs the fee above.
+
 ## AI Improvement
 
 ### Main directions for improvement
