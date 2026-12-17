@@ -66,6 +66,34 @@ npx hardhat ignition deploy ignition/modules/Casino.ts --network localhost --res
 
 Initial data: owner is account #0, players are #1 and #2, bets 0.01-1 ETH, 60 s reveal timeout, 20 ETH bankroll.
 
+### DApp
+
+React 19.3, Vite 8.4, ethers 6.17.
+
+```bash
+cd frontend
+npm install
+npm run sync    # copies the ABI, types and deployed address from ../hardhat
+npm run dev     # http://localhost:5173
+```
+
+`npm run sync` ([`frontend/scripts/sync-contract.ts`](frontend/scripts/sync-contract.ts)) copies the ABI and TypeChain types from the Hardhat build, and the address from `hardhat/ignition/deployments/chain-<id>/deployed_addresses.json`, into `frontend/src/contracts/generated/`. A fresh node always gives the contract the same address, so redeploying after a restart needs no new sync.
+
+MetaMask: add the network (RPC `http://127.0.0.1:8545`, chain ID `31337`, currency ETH) or press *Switch network* in the DApp, then import accounts #0, #1 and #2 with the private keys printed by `npx hardhat node`. After restarting the node, clear MetaMask's activity data (Settings > Advanced) so it forgets the old nonces.
+
+The player's secret is generated in the browser and stored in `localStorage`; only its hash is sent with `placeBet`. The house seed is generated in the owner's browser when accepting.
+
+| GUI action | Who | Contract function |
+| --- | --- | --- |
+| Place bet | Player | `placeBet(guess, commitment)` + stake |
+| Cancel | Player | `cancelBet(betId)` |
+| Reveal and roll | Player | `revealBet(betId, secret)` |
+| Withdraw (Your balance) | Player | `withdraw()` |
+| Accept / Reject | Owner | `acceptBet(betId, houseSeed)` / `rejectBet(betId)` |
+| Claim timeout | Owner | `claimTimeout(betId)` |
+| Fund / Withdraw (Bankroll) | Owner | `fundBankroll()` / `withdrawBankroll(amount)` |
+| Everything displayed | Anyone | read calls (`getBet`, `betCount`, `balances`, `freeBankroll`, ...), no transaction |
+
 ## Sources
 
 Etherium for Sepolia testnet was obtained from [PoWFaucet](https://sepolia-faucet.pk910.de/)
