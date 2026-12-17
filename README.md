@@ -65,7 +65,7 @@ Node.js 26.12, Hardhat 3.25, Solidity 0.8.39, ethers 6.17.
 ```bash
 cd hardhat
 npm install
-npx hardhat test    # 32 tests, all passing
+npx hardhat test    # 38 tests, all passing
 npx hardhat node    # terminal 1: RPC http://127.0.0.1:8545, chain ID 31337
 npx hardhat ignition deploy ignition/modules/Casino.ts --network localhost --reset   # terminal 2
 ```
@@ -109,10 +109,11 @@ The player's secret is generated in the browser and stored in `localStorage`; on
 
 ### Prompt
 
+AI model: Claude Opus 5.5 (high effort)
 ```
 YOUR TASK.
-Improve the given primitive blockchain simulation project according to 2 main improvement directions:
-- Mining speed
+Improve the given smart contract casino dapp project according to 2 main improvement directions:
+- Contract logic
 - Test coverage
 
 WORK FLOW.
@@ -124,9 +125,44 @@ WORK FLOW.
 
 ### Suggested improvements
 
+#### Contract logic
 
+L1. **Reject reused commitments** - accepted
 
-AI model: Claude Opus 5.5 (high effort)
+- **Code:** `placeBet` in [`Casino.sol`](hardhat/contracts/Casino.sol). A new `usedCommitments` mapping makes the contract revert when a commitment was already used.
+- **Effect:** the owner can no longer decide the outcome of a bet. The fix costs about 22,000 more gas per `placeBet`, for the new storage slot.
+- **Why it is an improvement:** a revealed secret is public on the chain. If a player bets again with the same commitment, the owner already knows the secret and, before accepting, can try house seeds with `rollDice` until the player loses (usually on the first try). The DApp always generates a new secret, but the contract should enforce fairness itself instead of trusting the interface. A test runs this attack against v0.2 (it works) and v0.3 (it is rejected).
+
+L2. **Store `revealDeadline` in the bet's first storage slot** - accepted
+
+- **Code:** the `Bet` struct. `revealDeadline` becomes `uint64` and moves next to `player`, `guess`, `roll` and `state`, which use 23 of that slot's 32 bytes.
+- **Effect:** `acceptBet` uses 20.5% less gas (105,214 to 83,633) and `revealBet` about 1,900 less, which roughly cancels the extra cost of L1.
+- **Why it is an improvement:** `acceptBet` currently writes the deadline into an empty storage slot (about 22,100 gas). Packed with `state`, which `acceptBet` already updates, it costs almost nothing. A `uint64` timestamp does not overflow for billions of years.
+
+L3. **Read many bets in one call with `getBets(from, count)`** - accepted
+
+- **Code:** a new view function in the contract, used by `loadCasino` in the frontend instead of one `getBet` call per bet.
+- **Effect:** each refresh of the DApp reads up to 100 bets per call instead of making one call for every bet ever placed.
+- **Why it is an improvement:** the number of requests no longer grows with the number of bets, which matters on Sepolia, where public RPC endpoints limit requests.
+
+#### Test coverage
+
+T1. **Check the accounting after every step** - accepted
+
+- **Code:** a helper in [`test/Casino.ts`](hardhat/test/Casino.ts) that asserts: contract ETH = free bankroll + locked bankroll + stakes of open bets + credited `balances`. It runs after every test and between the steps of the main scenarios, and a new test checks that rejected actions change nothing.
+- **Effect:** every scenario also checks the whole accounting, not only the values it reads directly.
+- **Why it is an improvement:** a mistake in any of the eight functions that move money would break the equation and fail the test. It directly checks the task's rule that a rejected action must not change the state or the accounting.
+
+T2. **Several players and bets at the same time** - accepted
+
+- **Code:** a new test scenario with two players whose bets are pending, accepted, settled and timed out at once, including one player trying to use another player's secret.
+- **Effect:** bets with ids other than 0 and bets that exist side by side are tested.
+- **Why it is an improvement:** every current test uses a single bet with id 0, so errors such as a wrong bet id, wrongly summed locked amounts, or one bet affecting another cannot show up.
+
+T3. **Assert the remaining events** - rejected
+
+- **Code:** `withArgs` checks for `BankrollFunded`, `BankrollWithdrawn`, `Withdrawal` and the `revealDeadline` of `BetAccepted`.
+- **Reason for rejection:** these events only repeat values the tests already check through the contract state (`freeBankroll`, `balances`, the ETH balance changes). The deadline is checked by its behaviour: a reveal after it fails and a timeout claim before it fails. The DApp reads only `BetSettled`, which is already checked with `withArgs`, and refreshes everything else from the contract state. The extra assertions would not catch any error that the existing tests and T1 miss.
 
 ## Sources
 
