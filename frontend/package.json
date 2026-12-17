@@ -4,12 +4,14 @@
    "version": "0.0.0",
    "type": "module",
    "scripts": {
+      "sync": "node scripts/sync-contract.ts",
       "dev": "vite",
       "build": "tsc -b && vite build",
       "lint": "eslint .",
       "preview": "vite preview"
    },
    "dependencies": {
+      "ethers": "^6.17.0",
       "react": "^19.3.1",
       "react-dom": "^19.3.1"
    },

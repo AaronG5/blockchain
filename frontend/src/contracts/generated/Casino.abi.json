@@ -1,0 +1,680 @@
+[
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "_minBet",
+            "type": "uint256"
+         },
+         {
+            "internalType": "uint256",
+            "name": "_maxBet",
+            "type": "uint256"
+         },
+         {
+            "internalType": "uint256",
+            "name": "_revealTimeout",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+   },
+   {
+      "inputs": [],
+      "name": "EmptyValue",
+      "type": "error"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "required",
+            "type": "uint256"
+         },
+         {
+            "internalType": "uint256",
+            "name": "available",
+            "type": "uint256"
+         }
+      ],
+      "name": "InsufficientBankroll",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "InvalidAmount",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "InvalidConfig",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "InvalidGuess",
+      "type": "error"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "enum Casino.BetState",
+            "name": "current",
+            "type": "uint8"
+         }
+      ],
+      "name": "InvalidState",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "NotBetPlayer",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "NotOwner",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "NothingToWithdraw",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "OwnerCannotBet",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "RevealDeadlineNotReached",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "RevealDeadlinePassed",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "StakeOutOfRange",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "TransferFailed",
+      "type": "error"
+   },
+   {
+      "inputs": [],
+      "name": "WrongSecret",
+      "type": "error"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "freeBankroll",
+            "type": "uint256"
+         }
+      ],
+      "name": "BankrollFunded",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "freeBankroll",
+            "type": "uint256"
+         }
+      ],
+      "name": "BankrollWithdrawn",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "indexed": true,
+            "internalType": "address",
+            "name": "player",
+            "type": "address"
+         },
+         {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "houseSeed",
+            "type": "bytes32"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "revealDeadline",
+            "type": "uint256"
+         }
+      ],
+      "name": "BetAccepted",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "indexed": true,
+            "internalType": "address",
+            "name": "player",
+            "type": "address"
+         }
+      ],
+      "name": "BetCancelled",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "indexed": true,
+            "internalType": "address",
+            "name": "player",
+            "type": "address"
+         }
+      ],
+      "name": "BetForfeited",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "indexed": true,
+            "internalType": "address",
+            "name": "player",
+            "type": "address"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint8",
+            "name": "guess",
+            "type": "uint8"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "stake",
+            "type": "uint256"
+         }
+      ],
+      "name": "BetPlaced",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "indexed": true,
+            "internalType": "address",
+            "name": "player",
+            "type": "address"
+         }
+      ],
+      "name": "BetRejected",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "indexed": true,
+            "internalType": "address",
+            "name": "player",
+            "type": "address"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint8",
+            "name": "roll",
+            "type": "uint8"
+         },
+         {
+            "indexed": false,
+            "internalType": "bool",
+            "name": "won",
+            "type": "bool"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "payout",
+            "type": "uint256"
+         }
+      ],
+      "name": "BetSettled",
+      "type": "event"
+   },
+   {
+      "anonymous": false,
+      "inputs": [
+         {
+            "indexed": true,
+            "internalType": "address",
+            "name": "account",
+            "type": "address"
+         },
+         {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+         }
+      ],
+      "name": "Withdrawal",
+      "type": "event"
+   },
+   {
+      "inputs": [],
+      "name": "DICE_SIDES",
+      "outputs": [
+         {
+            "internalType": "uint8",
+            "name": "",
+            "type": "uint8"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "PAYOUT_MULTIPLIER",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "internalType": "bytes32",
+            "name": "houseSeed",
+            "type": "bytes32"
+         }
+      ],
+      "name": "acceptBet",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+         }
+      ],
+      "name": "balances",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "betCount",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         }
+      ],
+      "name": "cancelBet",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         }
+      ],
+      "name": "claimTimeout",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "freeBankroll",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "fundBankroll",
+      "outputs": [],
+      "stateMutability": "payable",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         }
+      ],
+      "name": "getBet",
+      "outputs": [
+         {
+            "components": [
+               {
+                  "internalType": "address",
+                  "name": "player",
+                  "type": "address"
+               },
+               {
+                  "internalType": "uint8",
+                  "name": "guess",
+                  "type": "uint8"
+               },
+               {
+                  "internalType": "uint8",
+                  "name": "roll",
+                  "type": "uint8"
+               },
+               {
+                  "internalType": "enum Casino.BetState",
+                  "name": "state",
+                  "type": "uint8"
+               },
+               {
+                  "internalType": "uint256",
+                  "name": "stake",
+                  "type": "uint256"
+               },
+               {
+                  "internalType": "bytes32",
+                  "name": "commitment",
+                  "type": "bytes32"
+               },
+               {
+                  "internalType": "bytes32",
+                  "name": "houseSeed",
+                  "type": "bytes32"
+               },
+               {
+                  "internalType": "uint256",
+                  "name": "revealDeadline",
+                  "type": "uint256"
+               }
+            ],
+            "internalType": "struct Casino.Bet",
+            "name": "",
+            "type": "tuple"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "lockedBankroll",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "maxBet",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "minBet",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+         {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint8",
+            "name": "guess",
+            "type": "uint8"
+         },
+         {
+            "internalType": "bytes32",
+            "name": "commitment",
+            "type": "bytes32"
+         }
+      ],
+      "name": "placeBet",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "payable",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         }
+      ],
+      "name": "rejectBet",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         },
+         {
+            "internalType": "bytes32",
+            "name": "secret",
+            "type": "bytes32"
+         }
+      ],
+      "name": "revealBet",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "revealTimeout",
+      "outputs": [
+         {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "bytes32",
+            "name": "secret",
+            "type": "bytes32"
+         },
+         {
+            "internalType": "bytes32",
+            "name": "houseSeed",
+            "type": "bytes32"
+         },
+         {
+            "internalType": "uint256",
+            "name": "betId",
+            "type": "uint256"
+         }
+      ],
+      "name": "rollDice",
+      "outputs": [
+         {
+            "internalType": "uint8",
+            "name": "",
+            "type": "uint8"
+         }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+   },
+   {
+      "inputs": [],
+      "name": "withdraw",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+         }
+      ],
+      "name": "withdrawBankroll",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+   }
+]
