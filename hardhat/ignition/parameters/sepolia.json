@@ -1,0 +1,8 @@
+{
+   "CasinoModule": {
+      "minBet": "10000000000000n",
+      "maxBet": "200000000000000000n",
+      "revealTimeout": "600n",
+      "initialBankroll": "1000000000000000000n"
+   }
+}
