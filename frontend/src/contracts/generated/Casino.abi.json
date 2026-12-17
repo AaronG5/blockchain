@@ -22,6 +22,11 @@
    },
    {
       "inputs": [],
+      "name": "CommitmentUsed",
+      "type": "error"
+   },
+   {
+      "inputs": [],
       "name": "EmptyValue",
       "type": "error"
    },
@@ -480,6 +485,11 @@
                   "type": "uint8"
                },
                {
+                  "internalType": "uint64",
+                  "name": "revealDeadline",
+                  "type": "uint64"
+               },
+               {
                   "internalType": "uint256",
                   "name": "stake",
                   "type": "uint256"
@@ -493,16 +503,77 @@
                   "internalType": "bytes32",
                   "name": "houseSeed",
                   "type": "bytes32"
-               },
-               {
-                  "internalType": "uint256",
-                  "name": "revealDeadline",
-                  "type": "uint256"
                }
             ],
             "internalType": "struct Casino.Bet",
             "name": "",
             "type": "tuple"
+         }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "uint256",
+            "name": "from",
+            "type": "uint256"
+         },
+         {
+            "internalType": "uint256",
+            "name": "count",
+            "type": "uint256"
+         }
+      ],
+      "name": "getBets",
+      "outputs": [
+         {
+            "components": [
+               {
+                  "internalType": "address",
+                  "name": "player",
+                  "type": "address"
+               },
+               {
+                  "internalType": "uint8",
+                  "name": "guess",
+                  "type": "uint8"
+               },
+               {
+                  "internalType": "uint8",
+                  "name": "roll",
+                  "type": "uint8"
+               },
+               {
+                  "internalType": "enum Casino.BetState",
+                  "name": "state",
+                  "type": "uint8"
+               },
+               {
+                  "internalType": "uint64",
+                  "name": "revealDeadline",
+                  "type": "uint64"
+               },
+               {
+                  "internalType": "uint256",
+                  "name": "stake",
+                  "type": "uint256"
+               },
+               {
+                  "internalType": "bytes32",
+                  "name": "commitment",
+                  "type": "bytes32"
+               },
+               {
+                  "internalType": "bytes32",
+                  "name": "houseSeed",
+                  "type": "bytes32"
+               }
+            ],
+            "internalType": "struct Casino.Bet[]",
+            "name": "page",
+            "type": "tuple[]"
          }
       ],
       "stateMutability": "view",
@@ -655,6 +726,25 @@
          }
       ],
       "stateMutability": "pure",
+      "type": "function"
+   },
+   {
+      "inputs": [
+         {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+         }
+      ],
+      "name": "usedCommitments",
+      "outputs": [
+         {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+         }
+      ],
+      "stateMutability": "view",
       "type": "function"
    },
    {

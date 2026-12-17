@@ -13,15 +13,17 @@ contract Casino {
       Forfeited
    }
 
+   // The first five fields share one storage slot (20 + 1 + 1 + 1 + 8 = 31 bytes),
+   // so acceptBet sets the deadline in the slot it already writes for the state.
    struct Bet {
       address player;
       uint8 guess;
       uint8 roll;
       BetState state;
+      uint64 revealDeadline;
       uint256 stake;
       bytes32 commitment;
       bytes32 houseSeed;
-      uint256 revealDeadline;
    }
 
    uint256 public constant PAYOUT_MULTIPLIER = 5;
@@ -41,6 +43,9 @@ contract Casino {
    mapping(uint256 => Bet) private bets;
    /// Winnings and refunds credited to an address, taken out with withdraw().
    mapping(address => uint256) public balances;
+   /// Commitments that were already used. A revealed secret is public, so a reused
+   /// commitment would let the owner pick a house seed that makes the player lose.
+   mapping(bytes32 => bool) public usedCommitments;
 
    event BankrollFunded(uint256 amount, uint256 freeBankroll);
    event BankrollWithdrawn(uint256 amount, uint256 freeBankroll);
@@ -75,6 +80,7 @@ contract Casino {
    error InvalidGuess();
    error StakeOutOfRange();
    error EmptyValue();
+   error CommitmentUsed();
    error InvalidState(BetState current);
    error InvalidAmount();
    error TransferFailed();
@@ -85,8 +91,13 @@ contract Casino {
    error NothingToWithdraw();
 
    constructor(uint256 _minBet, uint256 _maxBet, uint256 _revealTimeout) {
-      if (_minBet == 0 || _minBet > _maxBet || _revealTimeout == 0)
-         revert InvalidConfig();
+      // The timeout limit keeps block.timestamp + revealTimeout far inside uint64
+      if (
+         _minBet == 0 ||
+         _minBet > _maxBet ||
+         _revealTimeout == 0 ||
+         _revealTimeout > type(uint32).max
+      ) revert InvalidConfig();
       owner = msg.sender;
       minBet = _minBet;
       maxBet = _maxBet;
@@ -131,6 +142,8 @@ contract Casino {
       if (guess == 0 || guess > DICE_SIDES) revert InvalidGuess();
       if (msg.value < minBet || msg.value > maxBet) revert StakeOutOfRange();
       if (commitment == bytes32(0)) revert EmptyValue();
+      if (usedCommitments[commitment]) revert CommitmentUsed();
+      usedCommitments[commitment] = true;
 
       betId = betCount++;
       Bet storage bet = bets[betId];
@@ -177,7 +190,7 @@ contract Casino {
       lockedBankroll += toLock;
 
       bet.houseSeed = houseSeed;
-      bet.revealDeadline = block.timestamp + revealTimeout;
+      bet.revealDeadline = uint64(block.timestamp + revealTimeout);
       bet.state = BetState.Accepted;
       emit BetAccepted(betId, bet.player, houseSeed, bet.revealDeadline);
    }
@@ -239,6 +252,19 @@ contract Casino {
 
    function getBet(uint256 betId) external view returns (Bet memory) {
       return bets[betId];
+   }
+
+   // Up to `count` bets starting at id `from`, cut off at betCount.
+   // Lets the DApp load many bets in one call instead of one call per bet.
+   function getBets(
+      uint256 from,
+      uint256 count
+   ) external view returns (Bet[] memory page) {
+      uint256 total = betCount;
+      if (from >= total) return new Bet[](0);
+      if (count > total - from) count = total - from;
+      page = new Bet[](count);
+      for (uint256 i = 0; i < count; i++) page[i] = bets[from + i];
    }
 
    // The dice roll for the given inputs, 1-6. Public so anyone can verify a settled bet.
