@@ -100,6 +100,38 @@ The player's secret is generated in the browser and stored in `localStorage`; on
 | Fund / Withdraw (Bankroll) | Owner | `fundBankroll()` / `withdrawBankroll(amount)` |
 | Everything displayed | Anyone | read calls (`getBet`, `betCount`, `balances`, `freeBankroll`, ...), no transaction |
 
+## AI Improvement
+
+### Main directions for improvement
+
+- Contract logic
+- Test coverage
+
+### Prompt
+
+```
+YOUR TASK.
+Improve the given primitive blockchain simulation project according to 2 main improvement directions:
+- Mining speed
+- Test coverage
+
+WORK FLOW.
+1. Read the task requirements given @"4 darbas - Ismaniosios sutartys ir DApps - LT (2026).pdf". The current project is past the v0.2 mark, you are helping develop v0.3.
+2. Examine the codebase, find places where improvements can be made in terms of contract logic and test coverage.
+3. Suggest changes to the codebase based on your findings. For each direction (contract logic and test coverage) provide a list, ordered by improvement effectiveness, of improvement suggestions. Each suggestion should explain what part of the code would get improved, what would be the effect of the improvement and what makes the suggested change an improvement.
+4. On my approval, follow through with the suggested changes which I decide on. Each accepted change will be separated by a commit.
+```
+
+### Suggested improvements
+
+
+
+AI model: Claude Opus 5.5 (high effort)
+
 ## Sources
 
 Etherium for Sepolia testnet was obtained from [PoWFaucet](https://sepolia-faucet.pk910.de/)
+
+## AI usage
+
+Claude Opus 5.5 model on High effort was used for test generation, frontend development, code quality control, bug fixes.
