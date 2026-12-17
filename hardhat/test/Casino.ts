@@ -341,4 +341,35 @@ describe("Casino", function () {
          await expect(other.sendTransaction({ to: await casino.getAddress(), value: STAKE })).to.revert(ethers);
       });
    });
+
+   describe("Reading bets", function () {
+      async function threeBets() {
+         const fixture = await deployCasino();
+         const { casino, player, other } = fixture;
+         await casino.connect(player).placeBet(1, commitmentOf(id("a"), player.address), { value: STAKE });
+         await casino.connect(other).placeBet(2, commitmentOf(id("b"), other.address), { value: MIN_BET });
+         await casino.connect(player).placeBet(3, commitmentOf(id("c"), player.address), { value: MAX_BET });
+         return fixture;
+      }
+
+      it("getBets returns the same bets as getBet, in order", async function () {
+         const { casino } = await networkHelpers.loadFixture(threeBets);
+         const page = await casino.getBets(0n, 10n);
+         expect(page.length).to.equal(3);
+         for (let betId = 0; betId < 3; betId++) {
+            expect(page[betId]).to.deep.equal(await casino.getBet(betId));
+         }
+      });
+
+      it("getBets returns a part of the list and stops at betCount", async function () {
+         const { casino, other } = await networkHelpers.loadFixture(threeBets);
+         const middle = await casino.getBets(1n, 1n);
+         expect(middle.length).to.equal(1);
+         expect(middle[0].player).to.equal(other.address);
+         expect(middle[0].guess).to.equal(2n);
+         expect((await casino.getBets(1n, ethers.MaxUint256)).length).to.equal(2);
+         expect((await casino.getBets(3n, 5n)).length).to.equal(0);
+         expect((await casino.getBets(0n, 0n)).length).to.equal(0);
+      });
+   });
 });

@@ -43,6 +43,9 @@ export interface SettledBet {
 
 const casinoInterface = new Interface(CASINO_ABI);
 
+/** Bets read per getBets call, so one eth_call stays well inside the node's gas limit. */
+const BETS_PER_CALL = 100;
+
 export function casinoAt(address: string, runner: ContractRunner): Casino {
    return new Contract(address, CASINO_ABI, runner) as unknown as Casino;
 }
@@ -72,8 +75,9 @@ export async function loadCasino(provider: Provider, address: string, account: s
          provider.getBlock("latest"),
       ]);
 
-   const rawBets = await Promise.all(Array.from({ length: Number(betCount) }, (_, id) => casino.getBet(id)));
-   const bets = rawBets.map((bet, id): Bet => ({
+   const calls = Math.ceil(Number(betCount) / BETS_PER_CALL);
+   const pages = await Promise.all(Array.from({ length: calls }, (_, i) => casino.getBets(i * BETS_PER_CALL, BETS_PER_CALL)));
+   const bets = pages.flat().map((bet, id): Bet => ({
       id,
       player: bet.player,
       guess: Number(bet.guess),

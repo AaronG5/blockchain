@@ -254,6 +254,19 @@ contract Casino {
       return bets[betId];
    }
 
+   // Up to `count` bets starting at id `from`, cut off at betCount.
+   // Lets the DApp load many bets in one call instead of one call per bet.
+   function getBets(
+      uint256 from,
+      uint256 count
+   ) external view returns (Bet[] memory page) {
+      uint256 total = betCount;
+      if (from >= total) return new Bet[](0);
+      if (count > total - from) count = total - from;
+      page = new Bet[](count);
+      for (uint256 i = 0; i < count; i++) page[i] = bets[from + i];
+   }
+
    // The dice roll for the given inputs, 1-6. Public so anyone can verify a settled bet.
    function rollDice(
       bytes32 secret,

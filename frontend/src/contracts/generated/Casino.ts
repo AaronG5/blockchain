@@ -13,7 +13,7 @@ export declare namespace Casino {
     }
 
   export interface CasinoInterface extends Interface {
-    getFunction(nameOrSignature: "DICE_SIDES" | "PAYOUT_MULTIPLIER" | "acceptBet" | "balances" | "betCount" | "cancelBet" | "claimTimeout" | "freeBankroll" | "fundBankroll" | "getBet" | "lockedBankroll" | "maxBet" | "minBet" | "owner" | "placeBet" | "rejectBet" | "revealBet" | "revealTimeout" | "rollDice" | "usedCommitments" | "withdraw" | "withdrawBankroll"): FunctionFragment;
+    getFunction(nameOrSignature: "DICE_SIDES" | "PAYOUT_MULTIPLIER" | "acceptBet" | "balances" | "betCount" | "cancelBet" | "claimTimeout" | "freeBankroll" | "fundBankroll" | "getBet" | "getBets" | "lockedBankroll" | "maxBet" | "minBet" | "owner" | "placeBet" | "rejectBet" | "revealBet" | "revealTimeout" | "rollDice" | "usedCommitments" | "withdraw" | "withdrawBankroll"): FunctionFragment;
 
     getEvent(nameOrSignatureOrTopic: "BankrollFunded" | "BankrollWithdrawn" | "BetAccepted" | "BetCancelled" | "BetForfeited" | "BetPlaced" | "BetRejected" | "BetSettled" | "Withdrawal"): EventFragment;
 
@@ -27,6 +27,7 @@ encodeFunctionData(functionFragment: 'claimTimeout', values: [BigNumberish]): st
 encodeFunctionData(functionFragment: 'freeBankroll', values?: undefined): string;
 encodeFunctionData(functionFragment: 'fundBankroll', values?: undefined): string;
 encodeFunctionData(functionFragment: 'getBet', values: [BigNumberish]): string;
+encodeFunctionData(functionFragment: 'getBets', values: [BigNumberish, BigNumberish]): string;
 encodeFunctionData(functionFragment: 'lockedBankroll', values?: undefined): string;
 encodeFunctionData(functionFragment: 'maxBet', values?: undefined): string;
 encodeFunctionData(functionFragment: 'minBet', values?: undefined): string;
@@ -50,6 +51,7 @@ decodeFunctionResult(functionFragment: 'claimTimeout', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'freeBankroll', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'fundBankroll', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'getBet', data: BytesLike): Result;
+decodeFunctionResult(functionFragment: 'getBets', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'lockedBankroll', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'maxBet', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'minBet', data: BytesLike): Result;
@@ -287,6 +289,14 @@ decodeFunctionResult(functionFragment: 'withdrawBankroll', data: BytesLike): Res
     
 
     
+    getBets: TypedContractMethod<
+      [from: BigNumberish, count: BigNumberish, ],
+      [Casino.BetStructOutput[]],
+      'view'
+    >
+    
+
+    
     lockedBankroll: TypedContractMethod<
       [],
       [bigint],
@@ -433,6 +443,11 @@ getFunction(nameOrSignature: 'fundBankroll'): TypedContractMethod<
 getFunction(nameOrSignature: 'getBet'): TypedContractMethod<
       [betId: BigNumberish, ],
       [Casino.BetStructOutput],
+      'view'
+    >;
+getFunction(nameOrSignature: 'getBets'): TypedContractMethod<
+      [from: BigNumberish, count: BigNumberish, ],
+      [Casino.BetStructOutput[]],
       'view'
     >;
 getFunction(nameOrSignature: 'lockedBankroll'): TypedContractMethod<
