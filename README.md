@@ -1,5 +1,11 @@
 # Decentralised Smart-Contract-Based Casino App
 
+![Player view](docs/player_screen_1.png)  
+
+![Owner view](docs/owner_screen_1.png)  
+
+![Owner view](docs/owner_screen_2.png)
+
 ## Description
 
 This project is an implementation of Ethereum smart contracts. The main motivation for the specific domain comes from the lack of transparancy or trust of non-reputable casinos. All of the betting game logic is built within smart contracts, making the algorithm behind the game and the winning odds more transparent. The app only covers a simple game - dice roll, as a proof-of-concept of the model.
