@@ -237,6 +237,10 @@ contract Casino {
 
    // <>=== Views ===<>
 
+   function getBet(uint256 betId) external view returns (Bet memory) {
+      return bets[betId];
+   }
+
    // The dice roll for the given inputs, 1-6. Public so anyone can verify a settled bet.
    function rollDice(
       bytes32 secret,
