@@ -361,6 +361,65 @@ describe("Casino", function () {
       });
    });
 
+   describe("Several players", function () {
+      test("bets of two players in different states do not affect each other", async function () {
+         const { casino, player, other } = await load(deployCasino);
+         const secretA = id("player A secret");
+         const secretB = id("player B secret");
+         const stakes = [STAKE, STAKE * 2n, MIN_BET, MAX_BET]; // different stakes, so wrong sums show up
+         const share = (betId: number) => stakes[betId] * 4n;
+         const state = async (betId: number) => (await casino.getBet(betId)).state;
+
+         // Bet 0: player A, will win. Bet 1: player B, will lose. Bet 2: player A, cancelled. Bet 3: player B, times out.
+         const win0 = rollOf(secretA, HOUSE_SEED, 0n);
+         const lose1 = (rollOf(secretB, HOUSE_SEED, 1n) % 6) + 1;
+         await casino.connect(player).placeBet(win0, commitmentOf(secretA, player.address), { value: stakes[0] });
+         await casino.connect(other).placeBet(lose1, commitmentOf(secretB, other.address), { value: stakes[1] });
+         await casino.connect(player).placeBet(1, commitmentOf(id("player A second"), player.address), { value: stakes[2] });
+         await casino.connect(other).placeBet(1, commitmentOf(id("player B second"), other.address), { value: stakes[3] });
+         await expectAccountingHolds(casino);
+
+         // Player B cannot copy player A's commitment
+         await expect(casino.connect(other).placeBet(win0, commitmentOf(secretA, player.address), { value: STAKE }))
+            .to.be.revertedWithCustomError(casino, "CommitmentUsed");
+
+         for (const betId of [0n, 1n, 3n]) await casino.acceptBet(betId, HOUSE_SEED);
+         expect(await casino.lockedBankroll()).to.equal(share(0) + share(1) + share(3));
+         expect(await casino.freeBankroll()).to.equal(BANKROLL - share(0) - share(1) - share(3));
+         await expectAccountingHolds(casino);
+
+         // Each bet can only be cancelled or revealed by its own player, with that player's secret
+         await expect(casino.connect(other).cancelBet(2n)).to.be.revertedWithCustomError(casino, "NotBetPlayer");
+         await expect(casino.connect(other).revealBet(0n, secretA)).to.be.revertedWithCustomError(casino, "NotBetPlayer");
+         await expect(casino.connect(other).revealBet(1n, secretA)).to.be.revertedWithCustomError(casino, "WrongSecret");
+         await expect(casino.connect(player).revealBet(1n, secretB)).to.be.revertedWithCustomError(casino, "NotBetPlayer");
+
+         await casino.connect(player).cancelBet(2n);
+         await casino.connect(player).revealBet(0n, secretA);
+         expect(await state(0)).to.equal(State.Won);
+         expect(await state(1)).to.equal(State.Accepted);
+         expect(await state(3)).to.equal(State.Accepted);
+         expect(await casino.lockedBankroll()).to.equal(share(1) + share(3));
+         await expectAccountingHolds(casino);
+
+         await casino.connect(other).revealBet(1n, secretB);
+         expect(await state(1)).to.equal(State.Lost);
+         await networkHelpers.time.increase(REVEAL_TIMEOUT + 1n);
+         await casino.claimTimeout(3n);
+         await expect(casino.claimTimeout(0n)).to.be.revertedWithCustomError(casino, "InvalidState").withArgs(State.Won);
+
+         expect(await state(2)).to.equal(State.Cancelled);
+         expect(await state(3)).to.equal(State.Forfeited);
+         expect(await casino.lockedBankroll()).to.equal(0n);
+         expect(await casino.freeBankroll()).to.equal(BANKROLL - share(0) + stakes[1] + stakes[3]);
+         expect(await casino.balances(player.address)).to.equal(stakes[0] * 5n + stakes[2]);
+         expect(await casino.balances(other.address)).to.equal(0n);
+
+         await expect(casino.connect(player).withdraw()).to.changeEtherBalance(ethers, player, stakes[0] * 5n + stakes[2]);
+         await expect(casino.connect(other).withdraw()).to.be.revertedWithCustomError(casino, "NothingToWithdraw");
+      });
+   });
+
    describe("Accounting", function () {
       async function snapshot(casino: CasinoContract) {
          const signers = await ethers.getSigners();
