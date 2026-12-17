@@ -100,6 +100,33 @@ The player's secret is generated in the browser and stored in `localStorage`; on
 | Fund / Withdraw (Bankroll) | Owner | `fundBankroll()` / `withdrawBankroll(amount)` |
 | Everything displayed | Anyone | read calls (`getBet`, `betCount`, `balances`, `freeBankroll`, ...), no transaction |
 
+## Tests
+
+- **Automated:** `npx hardhat test` runs 38 tests, all passing, 98% line coverage.
+- **Manual (MetaMask):** the full flow with the owner and a player account, locally and on Sepolia (below). Switching accounts updates the role and the available actions. Rejecting a transaction in MetaMask shows "Cancelled. Nothing was sent to the blockchain." and changes nothing; a contract revert shows the decoded reason.
+
+## Sepolia testnet
+
+Contract [`0x4AfE95884d1577b2Cd6Ab046BF4f6E9c65C28315`](https://sepolia.etherscan.io/address/0x4AfE95884d1577b2Cd6Ab046BF4f6E9c65C28315) on Sepolia (chain ID 11155111): bets 0.00001-0.2 ETH, 10 min reveal timeout, 1 ETH bankroll. `SEPOLIA_RPC_URL` and `SEPOLIA_PRIVATE_KEY` are set with `npx hardhat keystore set`.
+
+```bash
+cd hardhat
+npx hardhat ignition deploy ignition/modules/Casino.ts --network sepolia --parameters ignition/parameters/sepolia.json
+```
+
+| Step | Function | Transaction |
+| --- | --- | --- |
+| Deploy | constructor | [0xc4c4...b7f6](https://sepolia.etherscan.io/tx/0xc4c4a78058f847594ed5345857daa317be15b28ee67835273902bf12b7d7b7f6) |
+| Fund the bankroll with 1 ETH | `fundBankroll` | [0xe655...68c9](https://sepolia.etherscan.io/tx/0xe655ad509ee4962205e7830f5b684390ea65a2244b9c4bd34b204f69af9768c9) |
+| Bet #10: 0.0005 ETH on 3 | `placeBet` | [0xfa82...e12d](https://sepolia.etherscan.io/tx/0xfa82bc9e1fdfe8d918c7780184b418d38ac1962307cdd41536bc667071d0e12d) |
+| Owner accepts bet #10 | `acceptBet` | [0x07d2...6cc8](https://sepolia.etherscan.io/tx/0x07d214e615da22bd44c67b0e93ff8567cc51880806ef709e9f23937c5bcf6cc8) |
+| Bet #10 rolls 3: won 0.0025 ETH | `revealBet` | [0xf89c...e06f](https://sepolia.etherscan.io/tx/0xf89c78e611714924ae83870aea627b5c4e977db9dc62355086cf509b231ee06f) |
+| Bet #0 rolls 6: lost | `revealBet` | [0x109b...e9e5](https://sepolia.etherscan.io/tx/0x109b89d798afe66c24fc885cd8370c0e104747f1ffa3ebb85394dbf74cf8e9e5) |
+| Owner rejects bet #1, stake refunded | `rejectBet` | [0xbf4d...aef5](https://sepolia.etherscan.io/tx/0xbf4d43be1356087c39830afd5e6a756cd272029b02d1f66416385d92313baef5) |
+| Bet #3 not revealed in time, claimed by the owner | `claimTimeout` | [0x64f3...e80d](https://sepolia.etherscan.io/tx/0x64f30d6fafbbcb283ab9a0430ea0c6ebcd629007d4ca160fc9ba63f83f29e80d) |
+
+The *Logs* tab of each transaction shows the event the contract emitted (`BetSettled`, `BetRejected`, `BetForfeited`, ...). A won bet credits 5 x stake to the player's balance, a lost or forfeited stake goes to the free bankroll and a rejected bet refunds the stake.
+
 ## AI Improvement
 
 ### Main directions for improvement
@@ -136,7 +163,7 @@ L1. **Reject reused commitments** - accepted
 L2. **Store `revealDeadline` in the bet's first storage slot** - accepted
 
 - **Code:** the `Bet` struct. `revealDeadline` becomes `uint64` and moves next to `player`, `guess`, `roll` and `state`, which use 23 of that slot's 32 bytes.
-- **Effect:** `acceptBet` uses 20.5% less gas (105,214 to 83,633) and `revealBet` about 1,900 less, which roughly cancels the extra cost of L1.
+- **Effect:** `acceptBet` uses 20.5% less gas (105,214 to 83,633) and `revealBet` about 1,800 less, which roughly cancels the extra cost of L1.
 - **Why it is an improvement:** `acceptBet` currently writes the deadline into an empty storage slot (about 22,100 gas). Packed with `state`, which `acceptBet` already updates, it costs almost nothing. A `uint64` timestamp does not overflow for billions of years.
 
 L3. **Read many bets in one call with `getBets(from, count)`** - accepted
@@ -163,6 +190,24 @@ T3. **Assert the remaining events** - rejected
 
 - **Code:** `withArgs` checks for `BankrollFunded`, `BankrollWithdrawn`, `Withdrawal` and the `revealDeadline` of `BetAccepted`.
 - **Reason for rejection:** these events only repeat values the tests already check through the contract state (`freeBankroll`, `balances`, the ETH balance changes). The deadline is checked by its behaviour: a reveal after it fails and a timeout claim before it fails. The DApp reads only `BetSettled`, which is already checked with `withArgs`, and refreshes everything else from the contract state. The extra assertions would not catch any error that the existing tests and T1 miss.
+
+### v0.2 and v0.3 comparison
+
+Same tests and starting state: a fresh local chain, 10 ETH bankroll, the player's first bet of 0.1 ETH.
+
+| | v0.2 | v0.3 |
+| --- | --- | --- |
+| v0.2 tests (32) | all pass | all pass |
+| Reused commitment (L1 test) | accepted, the owner can rig the roll | rejected |
+| Bug: cancelled stake credited twice | not detected | detected by T1 |
+| `placeBet` gas | 114,429 | 136,902 |
+| `acceptBet` gas | 105,214 | 83,633 |
+| `revealBet` gas | 47,972 | 46,152 |
+| Bet reads per DApp refresh | 1 call per bet | 1 call per 100 bets |
+
+- **Improved:** bets can no longer be rigged through a reused commitment, accounting errors are detected by the tests, `acceptBet` and `revealBet` are cheaper and the DApp makes far fewer reads.
+- **Unchanged:** the game rules; all v0.2 tests still pass. A full bet (place, accept, reveal) costs about the same: 267,615 gas in v0.2, 266,687 in v0.3.
+- **Worse:** `placeBet` costs 22,473 more gas, for the storage slot that remembers the commitment.
 
 ## Sources
 
