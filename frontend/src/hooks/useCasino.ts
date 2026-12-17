@@ -2,6 +2,7 @@ import type { BrowserProvider } from "ethers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { casinoAddress } from "../config";
 import { loadCasino, type CasinoSnapshot } from "../lib/casino";
+import { describeError } from "../lib/errors";
 
 export type CasinoStatus = "no-network" | "unsupported" | "loading" | "missing" | "error" | "ready";
 
@@ -43,8 +44,7 @@ export function useCasino(provider: BrowserProvider | null, chainId: number | nu
          const data = await loadCasino(provider, address, account);
          result = { key, data, missing: data === null, error: null };
       } catch (err) {
-         const error = (err as { shortMessage?: string }).shortMessage ?? String(err);
-         result = { key, data: null, missing: false, error };
+         result = { key, data: null, missing: false, error: describeError(err) };
       }
       return request === latestRequest.current ? result : null;
    }, [provider, address, account, key]);

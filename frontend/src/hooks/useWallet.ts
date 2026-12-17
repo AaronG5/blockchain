@@ -2,6 +2,7 @@ import { BrowserProvider, getAddress, toQuantity } from "ethers";
 import type { Eip1193Provider } from "ethers";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CHAINS } from "../config";
+import { describeError } from "../lib/errors";
 
 type Listener = (...args: unknown[]) => void;
 
@@ -31,10 +32,6 @@ export interface Wallet {
 function errorCode(err: unknown): number | undefined {
    const e = err as { code?: number; data?: { originalError?: { code?: number } } };
    return e?.data?.originalError?.code ?? e?.code;
-}
-
-function errorText(err: unknown): string {
-   return (err as { message?: string })?.message ?? String(err);
 }
 
 function firstAccount(list: unknown): string | null {
@@ -80,7 +77,7 @@ export function useWallet(): Wallet {
       try {
          setAccount(firstAccount(await ethereum.request({ method: "eth_requestAccounts" })));
       } catch (err) {
-         setError(errorText(err));
+         setError(describeError(err));
       } finally {
          setConnecting(false);
       }
@@ -96,7 +93,7 @@ export function useWallet(): Wallet {
          } catch (err) {
             const chain = CHAINS[target];
             if (errorCode(err) !== 4902 || !chain) {
-               setError(errorText(err));
+               setError(describeError(err));
                return;
             }
             // 4902: MetaMask does not know this network yet, so offer to add it
@@ -114,7 +111,7 @@ export function useWallet(): Wallet {
                   ],
                });
             } catch (addErr) {
-               setError(errorText(addErr));
+               setError(describeError(addErr));
             }
          }
       },

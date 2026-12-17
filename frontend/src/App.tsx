@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { BetsView } from "./components/BetsView";
 import type { BetListContext } from "./components/BetList";
 import type { RollRequest } from "./components/Dice";
@@ -6,9 +6,12 @@ import { Header, type View } from "./components/Header";
 import { HouseView } from "./components/HouseView";
 import { Notices } from "./components/Notices";
 import { PlayView } from "./components/PlayView";
-import { useActions, type Execute } from "./hooks/useActions";
+import { TxToast } from "./components/TxToast";
+import { CHAINS } from "./config";
+import { useActions } from "./hooks/useActions";
 import { useCasino } from "./hooks/useCasino";
 import { useNow } from "./hooks/useNow";
+import { useTransaction } from "./hooks/useTransaction";
 import { useWallet } from "./hooks/useWallet";
 import type { Bet } from "./lib/casino";
 import { sameAddress } from "./lib/format";
@@ -20,25 +23,7 @@ export default function App() {
    const { data, reload } = casino;
    const now = useNow();
 
-   const [busy, setBusy] = useState(false);
-   const [txError, setTxError] = useState<string | null>(null);
-   const execute: Execute = useCallback(
-      async (label, send) => {
-         setBusy(true);
-         setTxError(null);
-         try {
-            const receipt = await (await send()).wait();
-            await reload();
-            return receipt;
-         } catch (err) {
-            setTxError(`${label} failed: ${(err as Error).message}`);
-            return null;
-         } finally {
-            setBusy(false);
-         }
-      },
-      [reload],
-   );
+   const { status: txStatus, busy, execute, dismiss } = useTransaction(reload);
    const actions = useActions(wallet, casino.address, execute);
 
    const isOwner = sameAddress(wallet.account, data?.owner);
@@ -91,14 +76,6 @@ export default function App() {
 
          <main className="content">
             <Notices wallet={wallet} casino={casino} />
-            {txError && (
-               <div className="notice notice--bad">
-                  <span>{txError}</span>
-                  <button type="button" className="btn btn--ghost" onClick={() => setTxError(null)}>
-                     Dismiss
-                  </button>
-               </div>
-            )}
 
             <div hidden={view !== "play"}>
                <PlayView
@@ -130,6 +107,12 @@ export default function App() {
                />
             </div>
          </main>
+
+         <TxToast
+            status={txStatus}
+            explorer={wallet.chainId !== null ? CHAINS[wallet.chainId]?.explorer : undefined}
+            onDismiss={dismiss}
+         />
 
          <footer className="footer muted small">
             Every rule is enforced by the smart contract. This page only reads it and sends your transactions through MetaMask.
