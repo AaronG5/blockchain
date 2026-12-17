@@ -67,10 +67,53 @@ async function acceptedLosingBet() {
    return fixture;
 }
 
+type CasinoContract = Awaited<ReturnType<typeof deployCasino>>["casino"];
+
+// Every wei the contract holds must be accounted for: free bankroll + locked bankroll
+// + stakes of bets that are still open + amounts credited to accounts.
+// The locked bankroll must also be exactly the house share of the accepted bets.
+async function expectAccountingHolds(casino: CasinoContract) {
+   const signers = await ethers.getSigners();
+   const [held, free, locked, bets, credited] = await Promise.all([
+      ethers.provider.getBalance(await casino.getAddress()),
+      casino.freeBankroll(),
+      casino.lockedBankroll(),
+      casino.betCount().then((count) => casino.getBets(0n, count)),
+      Promise.all(signers.map((signer) => casino.balances(signer.address))),
+   ]);
+   const openStakes = bets
+      .filter((bet) => bet.state === State.Pending || bet.state === State.Accepted)
+      .reduce((sum, bet) => sum + bet.stake, 0n);
+   const acceptedStakes = bets.filter((bet) => bet.state === State.Accepted).reduce((sum, bet) => sum + bet.stake, 0n);
+   const totalCredited = credited.reduce((sum, amount) => sum + amount, 0n);
+
+   expect(held).to.equal(free + locked + openStakes + totalCredited, "contract ETH does not match its accounting");
+   expect(locked).to.equal(acceptedStakes * 4n, "locked bankroll does not match the accepted bets");
+}
+
+// The casino of the fixture the running test loaded
+let current: CasinoContract | undefined;
+
+async function load<T extends { casino: CasinoContract }>(fixture: () => Promise<T>): Promise<T> {
+   const loaded = await networkHelpers.loadFixture(fixture);
+   current = loaded.casino;
+   return loaded;
+}
+
+// Like it(), but after the test body also checks the accounting of the casino the test loaded.
+// A failure is reported for that test only, while a failing afterEach hook would skip all later tests.
+function test(title: string, body: () => Promise<void>) {
+   it(title, async function () {
+      current = undefined;
+      await body();
+      if (current) await expectAccountingHolds(current);
+   });
+}
+
 describe("Casino", function () {
    describe("Deployment", function () {
-      it("stores the owner, the limits and the funded bankroll", async function () {
-         const { casino, owner } = await networkHelpers.loadFixture(deployCasino);
+      test("stores the owner, the limits and the funded bankroll", async function () {
+         const { casino, owner } = await load(deployCasino);
          expect(await casino.owner()).to.equal(owner.address);
          expect(await casino.minBet()).to.equal(MIN_BET);
          expect(await casino.maxBet()).to.equal(MAX_BET);
@@ -79,7 +122,7 @@ describe("Casino", function () {
          expect(await casino.lockedBankroll()).to.equal(0n);
       });
 
-      it("rejects an invalid configuration", async function () {
+      test("rejects an invalid configuration", async function () {
          const factory = await ethers.getContractFactory("Casino");
          await expect(factory.deploy(0n, MAX_BET, REVEAL_TIMEOUT)).to.be.revertedWithCustomError(factory, "InvalidConfig");
          await expect(factory.deploy(MAX_BET, MIN_BET, REVEAL_TIMEOUT)).to.be.revertedWithCustomError(factory, "InvalidConfig");
@@ -87,21 +130,22 @@ describe("Casino", function () {
          await expect(factory.deploy(MIN_BET, MAX_BET, 2n ** 32n)).to.be.revertedWithCustomError(factory, "InvalidConfig");
       });
 
-      it("only lets the owner fund the bankroll", async function () {
-         const { casino, other } = await networkHelpers.loadFixture(deployCasino);
+      test("only lets the owner fund the bankroll", async function () {
+         const { casino, other } = await load(deployCasino);
          await expect(casino.connect(other).fundBankroll({ value: STAKE })).to.be.revertedWithCustomError(casino, "NotOwner");
       });
    });
 
    describe("Main flow", function () {
-      it("player wins: place, accept, reveal, withdraw 5 x stake", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(deployCasino);
+      test("player wins: place, accept, reveal, withdraw 5 x stake", async function () {
+         const { casino, player } = await load(deployCasino);
          const commitment = commitmentOf(SECRET, player.address);
 
          await expect(casino.connect(player).placeBet(WINNING_GUESS, commitment, { value: STAKE }))
             .to.emit(casino, "BetPlaced")
             .withArgs(0n, player.address, WINNING_GUESS, STAKE);
          expect((await casino.getBet(0n)).state).to.equal(State.Pending);
+         await expectAccountingHolds(casino);
 
          await expect(casino.acceptBet(0n, HOUSE_SEED)).to.emit(casino, "BetAccepted");
          const accepted = await casino.getBet(0n);
@@ -109,10 +153,12 @@ describe("Casino", function () {
          expect(accepted.revealDeadline).to.equal(BigInt(await networkHelpers.time.latest()) + REVEAL_TIMEOUT);
          expect(await casino.lockedBankroll()).to.equal(HOUSE_SHARE);
          expect(await casino.freeBankroll()).to.equal(BANKROLL - HOUSE_SHARE);
+         await expectAccountingHolds(casino);
 
          await expect(casino.connect(player).revealBet(0n, SECRET))
             .to.emit(casino, "BetSettled")
             .withArgs(0n, player.address, WINNING_GUESS, true, PAYOUT);
+         await expectAccountingHolds(casino);
 
          const bet = await casino.getBet(0n);
          expect(bet.state).to.equal(State.Won);
@@ -124,8 +170,8 @@ describe("Casino", function () {
          expect(await casino.balances(player.address)).to.equal(0n);
       });
 
-      it("player loses: the stake goes to the bankroll and nothing is credited", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedLosingBet);
+      test("player loses: the stake goes to the bankroll and nothing is credited", async function () {
+         const { casino, player } = await load(acceptedLosingBet);
 
          await expect(casino.connect(player).revealBet(0n, SECRET))
             .to.emit(casino, "BetSettled")
@@ -137,47 +183,47 @@ describe("Casino", function () {
          expect(await casino.freeBankroll()).to.equal(BANKROLL + STAKE);
       });
 
-      it("the contract roll matches the off-chain calculation", async function () {
-         const { casino } = await networkHelpers.loadFixture(deployCasino);
+      test("the contract roll matches the off-chain calculation", async function () {
+         const { casino } = await load(deployCasino);
          expect(await casino.rollDice(SECRET, HOUSE_SEED, 0n)).to.equal(WINNING_GUESS);
       });
    });
 
    describe("Placing bets", function () {
-      it("rejects guesses outside 1-6", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(deployCasino);
+      test("rejects guesses outside 1-6", async function () {
+         const { casino, player } = await load(deployCasino);
          const commitment = commitmentOf(SECRET, player.address);
          await expect(casino.connect(player).placeBet(0, commitment, { value: STAKE })).to.be.revertedWithCustomError(casino, "InvalidGuess");
          await expect(casino.connect(player).placeBet(7, commitment, { value: STAKE })).to.be.revertedWithCustomError(casino, "InvalidGuess");
       });
 
-      it("rejects stakes outside the limits", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(deployCasino);
+      test("rejects stakes outside the limits", async function () {
+         const { casino, player } = await load(deployCasino);
          const commitment = commitmentOf(SECRET, player.address);
          await expect(casino.connect(player).placeBet(1, commitment, { value: MIN_BET - 1n })).to.be.revertedWithCustomError(casino, "StakeOutOfRange");
          await expect(casino.connect(player).placeBet(1, commitment, { value: MAX_BET + 1n })).to.be.revertedWithCustomError(casino, "StakeOutOfRange");
       });
 
-      it("rejects an empty commitment", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(deployCasino);
+      test("rejects an empty commitment", async function () {
+         const { casino, player } = await load(deployCasino);
          await expect(casino.connect(player).placeBet(1, ethers.ZeroHash, { value: STAKE })).to.be.revertedWithCustomError(casino, "EmptyValue");
       });
 
-      it("does not let the owner bet against the house", async function () {
-         const { casino, owner } = await networkHelpers.loadFixture(deployCasino);
+      test("does not let the owner bet against the house", async function () {
+         const { casino, owner } = await load(deployCasino);
          await expect(casino.placeBet(1, commitmentOf(SECRET, owner.address), { value: STAKE })).to.be.revertedWithCustomError(casino, "OwnerCannotBet");
       });
 
-      it("rejects a commitment that was already used", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("rejects a commitment that was already used", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await casino.connect(player).revealBet(0n, SECRET); // the secret is now public on the chain
          await expect(casino.connect(player).placeBet(WINNING_GUESS, commitmentOf(SECRET, player.address), { value: STAKE }))
             .to.be.revertedWithCustomError(casino, "CommitmentUsed");
          expect(await casino.betCount()).to.equal(1n);
       });
 
-      it("a reused secret would let the owner pick a losing house seed", async function () {
-         const { casino } = await networkHelpers.loadFixture(deployCasino);
+      test("a reused secret would let the owner pick a losing house seed", async function () {
+         const { casino } = await load(deployCasino);
          // Knowing SECRET, the owner tries seeds until bet 1 does not roll the player's guess
          let tries = 0;
          let seed = "";
@@ -189,8 +235,8 @@ describe("Casino", function () {
          expect(await casino.rollDice(SECRET, seed, 1n)).to.not.equal(WINNING_GUESS);
       });
 
-      it("a rejected bet leaves no trace", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(deployCasino);
+      test("a rejected bet leaves no trace", async function () {
+         const { casino, player } = await load(deployCasino);
          await expect(casino.connect(player).placeBet(9, commitmentOf(SECRET, player.address), { value: STAKE })).to.revert(ethers);
          expect(await casino.betCount()).to.equal(0n);
          expect((await casino.getBet(0n)).state).to.equal(State.None);
@@ -199,61 +245,61 @@ describe("Casino", function () {
    });
 
    describe("Cancelling and rejecting", function () {
-      it("player cancels a pending bet and gets the stake back", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("player cancels a pending bet and gets the stake back", async function () {
+         const { casino, player } = await load(pendingWinningBet);
          await expect(casino.connect(player).cancelBet(0n)).to.emit(casino, "BetCancelled").withArgs(0n, player.address);
          expect((await casino.getBet(0n)).state).to.equal(State.Cancelled);
          await expect(casino.connect(player).withdraw()).to.changeEtherBalance(ethers, player, STAKE);
       });
 
-      it("another account cannot cancel the player's bet", async function () {
-         const { casino, other } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("another account cannot cancel the player's bet", async function () {
+         const { casino, other } = await load(pendingWinningBet);
          await expect(casino.connect(other).cancelBet(0n)).to.be.revertedWithCustomError(casino, "NotBetPlayer");
       });
 
-      it("a bet cannot be cancelled after the house accepted it", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("a bet cannot be cancelled after the house accepted it", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await expect(casino.connect(player).cancelBet(0n))
             .to.be.revertedWithCustomError(casino, "InvalidState")
             .withArgs(State.Accepted);
          expect(await casino.balances(player.address)).to.equal(0n);
       });
 
-      it("owner rejects a pending bet and the player gets the stake back", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("owner rejects a pending bet and the player gets the stake back", async function () {
+         const { casino, player } = await load(pendingWinningBet);
          await expect(casino.rejectBet(0n)).to.emit(casino, "BetRejected").withArgs(0n, player.address);
          expect((await casino.getBet(0n)).state).to.equal(State.Rejected);
          expect(await casino.balances(player.address)).to.equal(STAKE);
       });
 
-      it("only the owner can accept or reject", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("only the owner can accept or reject", async function () {
+         const { casino, player } = await load(pendingWinningBet);
          await expect(casino.connect(player).acceptBet(0n, HOUSE_SEED)).to.be.revertedWithCustomError(casino, "NotOwner");
          await expect(casino.connect(player).rejectBet(0n)).to.be.revertedWithCustomError(casino, "NotOwner");
       });
 
-      it("a cancelled bet cannot be cancelled again or accepted", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("a cancelled bet cannot be cancelled again or accepted", async function () {
+         const { casino, player } = await load(pendingWinningBet);
          await casino.connect(player).cancelBet(0n);
          await expect(casino.connect(player).cancelBet(0n)).to.be.revertedWithCustomError(casino, "InvalidState").withArgs(State.Cancelled);
          await expect(casino.acceptBet(0n, HOUSE_SEED)).to.be.revertedWithCustomError(casino, "InvalidState").withArgs(State.Cancelled);
          expect(await casino.balances(player.address)).to.equal(STAKE);
       });
 
-      it("a bet that does not exist cannot be accepted", async function () {
-         const { casino } = await networkHelpers.loadFixture(deployCasino);
+      test("a bet that does not exist cannot be accepted", async function () {
+         const { casino } = await load(deployCasino);
          await expect(casino.acceptBet(5n, HOUSE_SEED)).to.be.revertedWithCustomError(casino, "InvalidState").withArgs(State.None);
       });
    });
 
    describe("Accepting", function () {
-      it("rejects an empty house seed", async function () {
-         const { casino } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("rejects an empty house seed", async function () {
+         const { casino } = await load(pendingWinningBet);
          await expect(casino.acceptBet(0n, ethers.ZeroHash)).to.be.revertedWithCustomError(casino, "EmptyValue");
       });
 
-      it("cannot accept a bet the free bankroll cannot cover", async function () {
-         const { casino } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("cannot accept a bet the free bankroll cannot cover", async function () {
+         const { casino } = await load(pendingWinningBet);
          const leftover = HOUSE_SHARE - 1n;
          await casino.withdrawBankroll(BANKROLL - leftover);
          await expect(casino.acceptBet(0n, HOUSE_SEED))
@@ -264,42 +310,42 @@ describe("Casino", function () {
    });
 
    describe("Revealing and timeout", function () {
-      it("rejects a wrong secret", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("rejects a wrong secret", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await expect(casino.connect(player).revealBet(0n, id("wrong"))).to.be.revertedWithCustomError(casino, "WrongSecret");
          expect((await casino.getBet(0n)).state).to.equal(State.Accepted);
       });
 
-      it("another account cannot reveal, even with the right secret", async function () {
-         const { casino, other } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("another account cannot reveal, even with the right secret", async function () {
+         const { casino, other } = await load(acceptedWinningBet);
          await expect(casino.connect(other).revealBet(0n, SECRET)).to.be.revertedWithCustomError(casino, "NotBetPlayer");
       });
 
-      it("cannot reveal before the house accepted", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(pendingWinningBet);
+      test("cannot reveal before the house accepted", async function () {
+         const { casino, player } = await load(pendingWinningBet);
          await expect(casino.connect(player).revealBet(0n, SECRET)).to.be.revertedWithCustomError(casino, "InvalidState").withArgs(State.Pending);
       });
 
-      it("cannot reveal twice, so the payout is credited once", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("cannot reveal twice, so the payout is credited once", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await casino.connect(player).revealBet(0n, SECRET);
          await expect(casino.connect(player).revealBet(0n, SECRET)).to.be.revertedWithCustomError(casino, "InvalidState").withArgs(State.Won);
          expect(await casino.balances(player.address)).to.equal(PAYOUT);
       });
 
-      it("cannot reveal after the deadline", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("cannot reveal after the deadline", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await networkHelpers.time.increase(REVEAL_TIMEOUT + 1n);
          await expect(casino.connect(player).revealBet(0n, SECRET)).to.be.revertedWithCustomError(casino, "RevealDeadlinePassed");
       });
 
-      it("owner cannot claim a timeout before the deadline", async function () {
-         const { casino } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("owner cannot claim a timeout before the deadline", async function () {
+         const { casino } = await load(acceptedWinningBet);
          await expect(casino.claimTimeout(0n)).to.be.revertedWithCustomError(casino, "RevealDeadlineNotReached");
       });
 
-      it("owner claims an unrevealed bet after the deadline", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("owner claims an unrevealed bet after the deadline", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await networkHelpers.time.increase(REVEAL_TIMEOUT + 1n);
          await expect(casino.claimTimeout(0n)).to.emit(casino, "BetForfeited").withArgs(0n, player.address);
          expect((await casino.getBet(0n)).state).to.equal(State.Forfeited);
@@ -308,36 +354,67 @@ describe("Casino", function () {
          expect(await casino.balances(player.address)).to.equal(0n);
       });
 
-      it("only the owner can claim a timeout", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("only the owner can claim a timeout", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await networkHelpers.time.increase(REVEAL_TIMEOUT + 1n);
          await expect(casino.connect(player).claimTimeout(0n)).to.be.revertedWithCustomError(casino, "NotOwner");
       });
    });
 
+   describe("Accounting", function () {
+      async function snapshot(casino: CasinoContract) {
+         const signers = await ethers.getSigners();
+         return {
+            held: await ethers.provider.getBalance(await casino.getAddress()),
+            free: await casino.freeBankroll(),
+            locked: await casino.lockedBankroll(),
+            bets: await casino.getBets(0n, await casino.betCount()),
+            balances: await Promise.all(signers.map((signer) => casino.balances(signer.address))),
+         };
+      }
+
+      test("rejected actions do not change the bets or the accounting", async function () {
+         const { casino, player, other } = await load(acceptedWinningBet);
+         await casino.connect(other).placeBet(2, commitmentOf(id("other"), other.address), { value: STAKE }); // bet 1 stays pending
+         const before = await snapshot(casino);
+
+         await expect(casino.connect(player).revealBet(0n, id("wrong"))).to.revert(ethers);
+         await expect(casino.connect(other).revealBet(0n, SECRET)).to.revert(ethers);
+         await expect(casino.connect(player).cancelBet(0n)).to.revert(ethers);
+         await expect(casino.connect(player).cancelBet(1n)).to.revert(ethers);
+         await expect(casino.claimTimeout(0n)).to.revert(ethers);
+         await expect(casino.connect(other).acceptBet(1n, HOUSE_SEED)).to.revert(ethers);
+         await expect(casino.withdrawBankroll(BANKROLL)).to.revert(ethers);
+         await expect(casino.connect(player).withdraw()).to.revert(ethers);
+         await expect(casino.connect(player).placeBet(1, commitmentOf(SECRET, player.address), { value: STAKE })).to.revert(ethers);
+
+         expect(await snapshot(casino)).to.deep.equal(before);
+      });
+   });
+
    describe("Withdrawals", function () {
-      it("player cannot withdraw twice", async function () {
-         const { casino, player } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("player cannot withdraw twice", async function () {
+         const { casino, player } = await load(acceptedWinningBet);
          await casino.connect(player).revealBet(0n, SECRET);
          await casino.connect(player).withdraw();
          await expect(casino.connect(player).withdraw()).to.be.revertedWithCustomError(casino, "NothingToWithdraw");
       });
 
-      it("owner cannot withdraw the bankroll locked for an accepted bet", async function () {
-         const { casino, owner } = await networkHelpers.loadFixture(acceptedWinningBet);
+      test("owner cannot withdraw the bankroll locked for an accepted bet", async function () {
+         const { casino, owner } = await load(acceptedWinningBet);
          await expect(casino.withdrawBankroll(BANKROLL)).to.be.revertedWithCustomError(casino, "InvalidAmount");
          await expect(casino.withdrawBankroll(BANKROLL - HOUSE_SHARE)).to.changeEtherBalance(ethers, owner, BANKROLL - HOUSE_SHARE);
          expect(await casino.freeBankroll()).to.equal(0n);
          expect(await casino.lockedBankroll()).to.equal(HOUSE_SHARE);
       });
 
-      it("only the owner can withdraw the bankroll", async function () {
-         const { casino, other } = await networkHelpers.loadFixture(deployCasino);
+      test("only the owner can withdraw the bankroll", async function () {
+         const { casino, other } = await load(deployCasino);
          await expect(casino.connect(other).withdrawBankroll(1n)).to.be.revertedWithCustomError(casino, "NotOwner");
       });
 
-      it("rejects plain ETH transfers that bypass the bankroll accounting", async function () {
-         const { casino, other } = await networkHelpers.loadFixture(deployCasino);
+      test("rejects plain ETH transfers that bypass the bankroll accounting", async function () {
+         const { casino, other } = await load(deployCasino);
          await expect(other.sendTransaction({ to: await casino.getAddress(), value: STAKE })).to.revert(ethers);
       });
    });
@@ -352,8 +429,8 @@ describe("Casino", function () {
          return fixture;
       }
 
-      it("getBets returns the same bets as getBet, in order", async function () {
-         const { casino } = await networkHelpers.loadFixture(threeBets);
+      test("getBets returns the same bets as getBet, in order", async function () {
+         const { casino } = await load(threeBets);
          const page = await casino.getBets(0n, 10n);
          expect(page.length).to.equal(3);
          for (let betId = 0; betId < 3; betId++) {
@@ -361,8 +438,8 @@ describe("Casino", function () {
          }
       });
 
-      it("getBets returns a part of the list and stops at betCount", async function () {
-         const { casino, other } = await networkHelpers.loadFixture(threeBets);
+      test("getBets returns a part of the list and stops at betCount", async function () {
+         const { casino, other } = await load(threeBets);
          const middle = await casino.getBets(1n, 1n);
          expect(middle.length).to.equal(1);
          expect(middle[0].player).to.equal(other.address);
