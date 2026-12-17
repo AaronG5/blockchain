@@ -68,6 +68,21 @@ function decodeContractError(err: unknown): ContractError | null {
    }
 }
 
+/**
+ * Every message in the error and its nested causes, outermost first. MetaMask reports most
+ * failures as "Internal JSON-RPC error" and puts the real reason in a nested error.
+ */
+function allMessages(value: unknown, depth = 0, found: string[] = []): string[] {
+   if (depth > 6 || value === null || typeof value !== "object") return found;
+   const { message, shortMessage } = value as { message?: unknown; shortMessage?: unknown };
+   for (const text of [shortMessage, message]) if (typeof text === "string" && !found.includes(text)) found.push(text);
+   for (const nested of Object.values(value)) allMessages(nested, depth + 1, found);
+   return found;
+}
+
+// Wrappers that ethers and MetaMask put around the real reason
+const GENERIC_MESSAGES = ["internal json-rpc error", "could not coalesce error", "unknown error", "missing revert data"];
+
 /** True when the user closed or rejected the MetaMask prompt. */
 export function isUserRejection(err: unknown): boolean {
    return isError(err, "ACTION_REJECTED") || errorCode(err) === 4001;
@@ -83,20 +98,24 @@ export function describeError(err: unknown): string {
       return explain ? explain(contractError.args) : `The contract rejected the transaction (${contractError.name}).`;
    }
 
-   const e = err as { shortMessage?: string; message?: string };
-   const message = (e?.shortMessage ?? e?.message ?? String(err)).toLowerCase();
+   const messages = allMessages(err);
+   const mentions = (text: string) => messages.some((message) => message.toLowerCase().includes(text));
 
-   if (isError(err, "INSUFFICIENT_FUNDS") || message.includes("insufficient funds")) {
+   if (isError(err, "INSUFFICIENT_FUNDS") || mentions("insufficient funds")) {
       return "Your account does not have enough ETH for this amount plus the gas fee.";
    }
-   if (message.includes("nonce")) {
-      return "MetaMask's transaction count does not match the node, usually after a node restart. In MetaMask open Settings > Advanced > Clear activity tab data, then try again.";
+   if (mentions("nonce") || mentions("invalid block tag")) {
+      return "MetaMask still remembers the chain from before the node restart. In MetaMask open Settings > Advanced > Clear activity tab data, then try again.";
    }
    if (errorCode(err) === -32002) return "MetaMask already has a request waiting. Open MetaMask to continue.";
-   if (isError(err, "NETWORK_ERROR") || message.includes("failed to fetch") || message.includes("could not coalesce")) {
+   if (isError(err, "NETWORK_ERROR") || mentions("failed to fetch") || mentions("econnrefused")) {
       return "Cannot reach the blockchain node. Check that `npx hardhat node` is running.";
    }
-   if (isError(err, "CALL_EXCEPTION")) return "The contract rejected the transaction.";
 
-   return e?.shortMessage ?? e?.message ?? "Something went wrong.";
+   // Otherwise show the most specific reason the wallet or node gave. ethers labels every failed
+   // gas estimate as CALL_EXCEPTION, so that label alone does not mean the contract rejected it.
+   const specific = messages.filter((message) => !GENERIC_MESSAGES.some((generic) => message.toLowerCase().startsWith(generic)));
+   if (specific.length) return specific.at(-1)!;
+   if (isError(err, "CALL_EXCEPTION")) return "The contract rejected the transaction.";
+   return messages[0] ?? "Something went wrong.";
 }
