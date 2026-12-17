@@ -64,7 +64,7 @@ npx hardhat node    # terminal 1: RPC http://127.0.0.1:8545, chain ID 31337
 npx hardhat ignition deploy ignition/modules/Casino.ts --network localhost --reset   # terminal 2
 ```
 
-Initial data: owner is account #0, players are #1 and #2, bets 0.01-1 ETH, 600 s reveal timeout, 20 ETH bankroll.
+Initial data: owner is account #0, players are #1 and #2, bets 0.01-1 ETH, 60 s reveal timeout, 20 ETH bankroll.
 
 ## Sources
 
